@@ -9,7 +9,7 @@ WorkingDirectory=/opt/convenus
 Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=5180
-Environment=SITE_ORIGIN=https://convert.saygabbis.cloud
+Environment=SITE_ORIGIN=https://convert.amysuu.cloud
 Environment=PATH=/home/USER/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/node server.js
 Restart=always

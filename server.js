@@ -29,7 +29,7 @@ const JOB_TIMEOUT_MS = Number(process.env.JOB_TIMEOUT_MIN || 45) * 60_000;
 const INFO_TTL_MS = 10 * 60_000;
 const INFO_TIMEOUT_MS = Number(process.env.INFO_TIMEOUT_SEC || 90) * 1000;
 const STARTED_AT = Date.now();
-const SITE_ORIGIN = process.env.SITE_ORIGIN || 'https://convert.saygabbis.cloud';
+const SITE_ORIGIN = process.env.SITE_ORIGIN || 'https://convert.amysuu.cloud';
 const ACCESS_CLEAN_MS = 2 * 60 * 60_000;
 
 const MP3_BITRATES = ['128', '192', '256', '320'];

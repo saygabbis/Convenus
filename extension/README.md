@@ -34,7 +34,7 @@ cp extension/config.example.json extension/config.local.json
 |------------|------|
 | **Android** | Instale [Kiwi Browser](https://kiwibrowser.com/) → carregue a mesma pasta `extension/` → logue a conta descartável no YouTube do Kiwi. |
 | **iPhone** | Safari/Chrome **não** aceitam essa extensão. Use só o site; o PC (ou Kiwi) segura os cookies. |
-| **Qualquer um** | O conversor em https://convert.saygabbis.cloud **não pede login** — é público pra usar. |
+| **Qualquer um** | O conversor em https://convert.amysuu.cloud **não pede login** — é público pra usar. |
 
 ## Importante
 

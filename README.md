@@ -2,7 +2,7 @@
 
 YouTube, YouTube Music, Spotify, Deezer, Apple Music, X/Twitter, Instagram, TikTok, Bluesky, Facebook, SoundCloud, Twitch, Vimeo, Pinterest, Tumblr e outros sites que o yt-dlp suporta → **MP4** (até 4K), **MP3** (128–320 kbps) e **WAV**, além de **fotos de posts**, **capas**, **avatares** e **banners**. Sem propaganda, sem pop-up.
 
-Rodando em https://convert.saygabbis.cloud
+Rodando em https://convert.amysuu.cloud
 
 ## Arquitetura
 
@@ -63,7 +63,7 @@ Veja [extension/README.md](extension/README.md).
 
 ## nginx
 
-Proxy de `convert.saygabbis.cloud` → `127.0.0.1:5180` com HTTPS, `proxy_buffering off` e `proxy_read_timeout` alto.
+Proxy de `convert.amysuu.cloud` → `127.0.0.1:5180` com HTTPS, `proxy_buffering off` e `proxy_read_timeout` alto.
 
 ## Deploy na VPS (resumo)
 

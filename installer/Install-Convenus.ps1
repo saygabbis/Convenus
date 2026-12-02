@@ -48,7 +48,7 @@ Copy-Item -Force $SecretsSrc $SecretsDst
 # Garante config da extensao com o token da VPS
 $cfgPath = Join-Path $ExtDir 'config.local.json'
 @{
-  apiBase = $(if ($secrets.apiBase) { $secrets.apiBase } else { 'https://convert.saygabbis.cloud' })
+  apiBase = $(if ($secrets.apiBase) { $secrets.apiBase } else { 'https://convert.amysuu.cloud' })
   adminToken = $secrets.adminToken
   deviceName = "PC $($env:COMPUTERNAME)"
   autoSyncCookies = $true

@@ -4,7 +4,7 @@
 // POST /api/login + cookie de sessão, e/ou Authorization: Bearer <admin.token>
 // Só cookies de youtube.com.
 
-const DEFAULT_API = 'https://convert.saygabbis.cloud';
+const DEFAULT_API = 'https://convert.amysuu.cloud';
 const ALARM = 'convenus-sync';
 const DEFAULT_SYNC_MIN = 2;
 
