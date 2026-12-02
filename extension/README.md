@@ -28,6 +28,14 @@ cp extension/config.example.json extension/config.local.json
 3. No **mesmo perfil do navegador**, entre no YouTube com a **conta descartável** (todos devem usar a **mesma** conta).
 4. Pronto: a cada ~2 min (e quando o cookie muda) ela manda pro servidor. Sem login na UI.
 
+## Atualização automática
+
+- O servidor guarda a versão atual em `https://convert.amysuu.cloud/extensao/versao.json` (e o zip, **sem** `config.local.json`).
+- Instalações feitas pelo `Instalar.bat`: o `Start-Convenus.ps1` roda o `Atualizar-Extensao.ps1` toda vez que o Convenus abre (login do Windows). Ele baixa só se for versão mais nova, confere o sha256, guarda a anterior em `extension.anterior` e nunca mexe no `config.local.json`. Registro em `%LOCALAPPDATA%\Convenus\atualizacao.log`.
+- A extensão (1.2.2+) recarrega sozinha quando a versão no disco muda e avisa no popup quando há versão nova no servidor.
+- Máquina com instalação antiga: rodar uma vez `installer\Ativar-Atualizacao.bat` (ou, sem arquivo nenhum: `powershell -ExecutionPolicy Bypass -c "irm https://convert.amysuu.cloud/extensao/Ativar-Atualizacao.ps1 | iex"`). Não reinstala: troca o endereço, liga o atualizador e reabre o Convenus.
+- Publicar versão nova: subir o `version` do `manifest.json` e rodar `scripts\publicar-extensao.ps1` (também atualiza o `dist\Convenus-ext` deste PC).
+
 ## Celular
 
 | Plataforma | Como |

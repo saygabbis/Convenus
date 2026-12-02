@@ -44,6 +44,8 @@ Write-Step "Copiando arquivos"
 New-Item -ItemType Directory -Force -Path $InstallDir, $ProfileDir, $ExtDir | Out-Null
 Copy-Item -Recurse -Force (Join-Path $Root 'extension\*') $ExtDir
 Copy-Item -Force $SecretsSrc $SecretsDst
+# Atualizador: toda vez que o Convenus abre, pega a versao nova da extensao no servidor.
+Copy-Item -Force (Join-Path $Root 'Atualizar-Extensao.ps1') (Join-Path $InstallDir 'Atualizar-Extensao.ps1')
 
 # Garante config da extensao com o token da VPS
 $cfgPath = Join-Path $ExtDir 'config.local.json'
@@ -110,6 +112,9 @@ Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" -ErrorAction Silentl
   }
 }
 Start-Sleep -Milliseconds 800
+# atualizador-convenus: atualiza a extensao antes de abrir o Chrome
+`$upd = Join-Path `$InstallDir 'Atualizar-Extensao.ps1'
+if (Test-Path `$upd) { try { & `$upd -Silencioso } catch {} }
 `$chrome = Get-ChromePath
 `$args = @(
   "--user-data-dir=`$ProfileDir",

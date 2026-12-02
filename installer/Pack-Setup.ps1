@@ -34,6 +34,9 @@ Copy-Item (Join-Path $Root 'Instalar.bat') $OutDir
 Copy-Item (Join-Path $Root 'Desinstalar.bat') $OutDir
 Copy-Item (Join-Path $Root 'Install-Convenus.ps1') $OutDir
 Copy-Item (Join-Path $Root 'Uninstall-Convenus.ps1') $OutDir
+Copy-Item (Join-Path $Root 'Atualizar-Extensao.ps1') $OutDir
+Copy-Item (Join-Path $Root 'Ativar-Atualizacao.ps1') $OutDir
+Copy-Item (Join-Path $Root 'Ativar-Atualizacao.bat') $OutDir
 Copy-Item (Join-Path $Root 'secrets.local.json') $OutDir
 Copy-Item -Recurse (Join-Path $Root 'lib') (Join-Path $OutDir 'lib')
 Copy-Item -Recurse $extDst (Join-Path $OutDir 'extension')
@@ -49,6 +52,10 @@ Convenus Sync — para o amigo
 
 Se o Google pedir captcha/verificacao na primeira vez, resolva na janela
 e aperte Enter no instalador.
+
+Atualizacao: a extensao se atualiza sozinha toda vez que o Convenus abre.
+Maquina que ja tinha o Convenus de antes: rode Ativar-Atualizacao.bat uma vez
+(nao reinstala nada; troca o endereco e liga a atualizacao automatica).
 
 Desinstalar: Desinstalar.bat
 "@ | Set-Content (Join-Path $OutDir 'LEIA-ME.txt') -Encoding UTF8

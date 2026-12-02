@@ -7,6 +7,47 @@
 const DEFAULT_API = 'https://convert.amysuu.cloud';
 const ALARM = 'convenus-sync';
 const DEFAULT_SYNC_MIN = 2;
+// Cookies que o servidor recusou não são reenviados por esse tempo (o servidor só aceita 5 trocas a cada 15 min).
+const REFUSED_WAIT_MS = 15 * 60_000;
+// De quanto em quanto tempo olha se há versão nova da extensão no servidor.
+const UPDATE_CHECK_MS = 60 * 60_000;
+
+// Atualização: o Atualizar-Extensao.ps1 troca os arquivos no disco (ao abrir o Convenus).
+// Se a versão no disco for outra que não a carregada, recarrega pra usar a nova.
+async function reloadIfDiskChanged() {
+  try {
+    const res = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
+    const disk = await res.json();
+    if (disk.version && disk.version !== chrome.runtime.getManifest().version) {
+      chrome.runtime.reload();
+      return true;
+    }
+  } catch { /* segue com a versão carregada */ }
+  return false;
+}
+
+function newerVersion(a, b) {
+  const pa = String(a || '').split('.').map(Number);
+  const pb = String(b || '').split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d > 0;
+  }
+  return false;
+}
+
+async function checkServerVersion(cfg) {
+  const { lastUpdateCheck = 0 } = await chrome.storage.local.get('lastUpdateCheck');
+  if (Date.now() - lastUpdateCheck < UPDATE_CHECK_MS) return;
+  await save({ lastUpdateCheck: Date.now() });
+  try {
+    const res = await fetch(`${cfg.apiBase}/extensao/versao.json`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const info = await res.json();
+    const mine = chrome.runtime.getManifest().version;
+    await save({ updateAvailable: newerVersion(info.version, mine) ? info.version : '' });
+  } catch { /* sem rede: tenta na próxima */ }
+}
 
 async function loadPackagedConfig() {
   try {
@@ -23,6 +64,7 @@ async function settings() {
   const local = await chrome.storage.local.get([
     'apiBase', 'deviceName', 'lastStatus', 'autoSyncCookies',
     'lastCookieHash', 'lastSyncAt', 'lastSyncResult', 'loggedIn',
+    'refusedHash', 'refusedAt', 'updateAvailable',
   ]);
   return {
     apiBase: (local.apiBase || packed.apiBase || DEFAULT_API).replace(/\/$/, ''),
@@ -35,6 +77,10 @@ async function settings() {
     lastSyncAt: local.lastSyncAt || 0,
     lastSyncResult: local.lastSyncResult || null,
     loggedIn: Boolean(local.loggedIn),
+    refusedHash: local.refusedHash || '',
+    refusedAt: local.refusedAt || 0,
+    updateAvailable: local.updateAvailable || '',
+    version: chrome.runtime.getManifest().version,
   };
 }
 
@@ -115,7 +161,7 @@ async function sha256(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function syncCookies({ force = false } = {}) {
+async function syncCookies({ force = false, manual = false } = {}) {
   const cfg = await settings();
   if (!cfg.autoSyncCookies && !force) return { skipped: true, reason: 'autoSync desligado' };
 
@@ -130,6 +176,13 @@ async function syncCookies({ force = false } = {}) {
   }
 
   const hash = await sha256(content);
+  // Os mesmos cookies foram recusados há pouco: não adianta mandar de novo (e gastaria as tentativas
+  // do servidor). Quando o login do YouTube mudar, o hash muda e eles vão na hora.
+  if (!manual && hash === cfg.refusedHash && Date.now() - cfg.refusedAt < REFUSED_WAIT_MS) {
+    const message = 'Esses cookies foram recusados há pouco. Esperando um login novo no YouTube (ou use Sincronizar agora).';
+    await save({ lastSyncAt: Date.now(), lastSyncResult: { ok: false, message, waiting: true } });
+    return { ok: false, skipped: true, message };
+  }
   let status = { youtube: false };
   try {
     status = await api('/api/status');
@@ -144,32 +197,58 @@ async function syncCookies({ force = false } = {}) {
     return { ok: true, skipped: true };
   }
 
-  const data = await api('/api/cookies', { method: 'POST', body: { content } });
+  let data;
+  try {
+    data = await api('/api/cookies', { method: 'POST', body: { content } });
+  } catch (e) {
+    // 429 = o servidor pediu pra esperar: guarda como recusado pra não insistir antes da hora.
+    await save({
+      lastSyncAt: Date.now(),
+      lastSyncResult: { ok: false, message: e.message },
+      ...(e.status === 429 ? { refusedHash: hash, refusedAt: Date.now() } : {}),
+    });
+    return { ok: false, error: e.message };
+  }
   await save({
     lastCookieHash: hash,
     lastSyncAt: Date.now(),
     lastSyncResult: { ok: Boolean(data.ok), message: data.message || data.error || '' },
+    ...(data.ok === false ? { refusedHash: hash, refusedAt: Date.now() } : { refusedHash: '', refusedAt: 0 }),
   });
   return data;
 }
 
 async function poll() {
+  if (await reloadIfDiskChanged()) return null;
+
   let status = { youtube: false, offline: true };
   let sync = null;
   let authed = false;
 
+  // Site e login primeiro. Erro com código HTTP = o site respondeu (não está offline).
   try {
     await ensureLogin();
     authed = true;
     status = await api('/api/status');
     status.offline = false;
-    sync = await syncCookies({ force: !status.youtube });
-    status = await api('/api/status');
-    status.offline = false;
   } catch (e) {
-    sync = { ok: false, error: e.message };
-    status = { youtube: false, offline: true, error: e.message };
+    status = { youtube: false, offline: !e.status || e.status >= 500, error: e.message };
   }
+
+  // Cookies à parte: falha aqui (recusa, limite de tentativas) não derruba o "site online".
+  if (authed && !status.offline) {
+    try {
+      sync = await syncCookies({ force: !status.youtube });
+      const fresh = await api('/api/status');
+      status = { ...fresh, offline: false };
+    } catch (e) {
+      sync = { ok: false, error: e.message };
+    }
+  }
+
+  const cfg = await settings();
+  await checkServerVersion(cfg);
+  const { updateAvailable } = await chrome.storage.local.get('updateAvailable');
 
   const snapshot = {
     at: Date.now(),
@@ -184,7 +263,8 @@ async function poll() {
       status.offline && 'site offline',
       status.error,
       !status.offline && !status.youtube && 'login YouTube ainda ruim',
-      sync && sync.ok === false && (sync.error || sync.message),
+      sync && sync.ok === false && !sync.skipped && (sync.error || sync.message),
+      updateAvailable && `Versão ${updateAvailable} no servidor: entra sozinha quando o Convenus abrir de novo`,
     ].filter(Boolean),
   };
   await save({ lastStatus: snapshot });
@@ -235,7 +315,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       case 'poll':
         return { ok: true, status: await poll() };
       case 'syncNow':
-        return { ok: true, data: await syncCookies({ force: true }) };
+        return { ok: true, data: await syncCookies({ force: true, manual: true }) };
       case 'setAutoSync':
         await save({ autoSyncCookies: Boolean(msg.value) });
         return { ok: true };

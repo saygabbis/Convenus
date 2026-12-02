@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Convenus Admin",
   "description": "Extensão privada para monitoramento, autenticação e renovação autorizada do Convenus.",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "action": {
     "default_title": "Convenus",
     "default_popup": "popup.html",

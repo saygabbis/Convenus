@@ -33,6 +33,7 @@ function paint(state) {
     : `Último sync ${when}${sync?.message ? ` · ${sync.message}` : ''}`;
 
   $('#autoSync').checked = state.settings?.autoSyncCookies !== false;
+  if (state.settings?.version) $('#subVer').textContent = `Sync automático · versão ${state.settings.version}`;
 
   if (st.alerts?.length) {
     $('#alerts').hidden = false;
