@@ -6,7 +6,7 @@
 // `url` é o arquivo direto (baixa e converte com ffmpeg); `native: true` = só o yt-dlp
 // consegue baixar (ex.: vídeo HLS do Bluesky).
 
-const UA = 'Convenus/1.0 (+https://convert.saygabbis.cloud)';
+const UA = 'Convenus/1.0 (+https://convert.amysuu.cloud)';
 
 async function get(url, as = 'json') {
   const r = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15_000) });
