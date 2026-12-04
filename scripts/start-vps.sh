@@ -50,14 +50,17 @@ trap cleanup INT TERM
 
 # -s: sem o log DEBUG de cada pacote (crescia ~150 KB por dia).
 supervise warp "$BIN/wireproxy" -s -c warp/wireproxy.conf & pids+=($!)
-supervise pot node pot-provider/server/build/main.js & pids+=($!)
+# --max-semi-space-size=8: área de objetos novos do Node com 8 MB (o padrão chega a 16) = ~17 MB a
+# menos de RAM por processo. Menor que 8 piora (testado na VPS em 2026-12-04).
+NODE_MEM=--max-semi-space-size=8
+supervise pot node $NODE_MEM pot-provider/server/build/main.js & pids+=($!)
 
 # yt-dlp: atualização segura (testa antes, espera a fila, volta a anterior se falhar), a cada 12 h.
 ( while true; do bash scripts/update-ytdlp.sh >> logs/update.log 2>&1; sleep 43200; done ) & pids+=($!)
 
 while [ $stopping = 0 ]; do
   rotate site
-  node --disable-warning=ExperimentalWarning server.js >> logs/site.log 2>&1 &
+  node $NODE_MEM --disable-warning=ExperimentalWarning server.js >> logs/site.log 2>&1 &
   site_pid=$!
   wait "$site_pid"
   [ $stopping = 1 ] && break

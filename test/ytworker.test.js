@@ -86,6 +86,53 @@ test('sempre aberto: yt-dlp atualizado (arquivo mudou) = recicla o processo', as
   assert.notEqual(pid1, pid2);
 });
 
+test('sob demanda: sem wake não sobe sozinho', async (t) => {
+  const w = new YtWorker({ ytdlp: PKG, log: quiet });
+  t.after(() => w.stop());
+  assert.equal(w.available(), false);
+  assert.equal(w.child, null);
+});
+
+test('sob demanda: o 1º pedido acorda, dorme depois de parado e acorda de novo', async (t) => {
+  const w = new YtWorker({ ytdlp: PKG, log: quiet, wake: true, idleMs: 400 });
+  t.after(() => w.stop());
+  assert.equal(w.child, null, 'não sobe antes do 1º pedido');
+  assert.equal(w.available(), false, 'quem acorda usa o normal');
+  await waitReady(w);
+  const pid1 = JSON.parse((await w.run(['-J'])).stdout).pid;
+  await new Promise((r) => setTimeout(r, 150));
+  assert.ok(w.child, 'ainda acordado logo depois do pedido');
+  for (let i = 0; i < 40 && w.child; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(w.child, null, 'dormiu');
+  assert.equal(w.ready, false);
+  await waitReady(w);
+  const pid2 = JSON.parse((await w.run(['-J'])).stdout).pid;
+  assert.notEqual(pid1, pid2, 'processo novo');
+});
+
+test('sob demanda: ocupado não dorme no meio do pedido', async (t) => {
+  const w = new YtWorker({ ytdlp: PKG, log: quiet, wake: true, idleMs: 100 });
+  t.after(() => w.stop());
+  w.available();
+  await waitReady(w);
+  w.sleep(); // como se o tempo parado tivesse passado
+  assert.equal(w.child, null);
+  await waitReady(w);
+  const p = w.run(['-J']);
+  w.sleep();
+  assert.ok(w.child, 'ocupado: continua de pé');
+  assert.equal((await p).code, 0);
+});
+
+test('sob demanda: yt-dlp que não importa = não fica tentando acordar', async (t) => {
+  const w = new YtWorker({ ytdlp: path.join(__dirname, 'nao-existe'), log: quiet, wake: true, idleMs: 100 });
+  t.after(() => w.stop());
+  w.available();
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(w.available(), false);
+  assert.equal(w.child, null, 'não subiu de novo');
+});
+
 test('sempre aberto: yt-dlp que não importa = fica indisponível e não insiste', async (t) => {
   const w = new YtWorker({ ytdlp: path.join(__dirname, 'nao-existe'), log: quiet });
   t.after(() => w.stop());

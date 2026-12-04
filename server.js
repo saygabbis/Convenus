@@ -112,9 +112,13 @@ const auth = new Auth(process.env.ADMIN_TOKEN_FILE || path.join(DATA_DIR, 'admin
 
 const isYouTube = (url) => YT_HOSTS.test(new URL(url).hostname);
 
-// yt-dlp sempre aberto pras buscas (YTDLP_WORKER=0 desliga).
-const ytWorker = new YtWorker({ ytdlp: YTDLP });
-if (process.env.YTDLP_WORKER !== '0' && require.main === module) ytWorker.start();
+// yt-dlp sempre aberto pras buscas (YTDLP_WORKER=0 desliga). Sob demanda: sobe no 1º pedido e dorme
+// depois de YTDLP_WORKER_IDLE_MIN minutos parado (padrão 10), pra não segurar ~80 MB de RAM à toa.
+const ytWorker = new YtWorker({
+  ytdlp: YTDLP,
+  wake: process.env.YTDLP_WORKER !== '0' && require.main === module,
+  idleMs: Number(process.env.YTDLP_WORKER_IDLE_MIN ?? 10) * 60_000,
+});
 
 // O yt-dlp regrava o cookies.txt; quando o Google desloga a conta, SID/LOGIN_INFO somem dele.
 const ytLoggedIn = () => cookieFiles.hasLogin(COOKIES);
@@ -1742,7 +1746,7 @@ async function statusPayload() {
     youtubeLogin: ytLoggedIn(),
     node: { version: process.version, uptimeSec: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576) },
     queue: { running, queued: queue.length, active, ytWaiting: ytLock.waiters.length, maxRunning: MAX_RUNNING },
-    ytdlpWorker: { ready: ytWorker.ready, busy: ytWorker.busy, served: ytWorker.served },
+    ytdlpWorker: { awake: Boolean(ytWorker.child), ready: ytWorker.ready, busy: ytWorker.busy, served: ytWorker.served },
     ...sys,
   };
 }
