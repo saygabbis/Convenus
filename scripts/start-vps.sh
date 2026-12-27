@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Modo "screen" (o de sempre): sobe WARP (SOCKS 127.0.0.1:40000), PO token provider (127.0.0.1:4416)
-# e o site (127.0.0.1:5180). Cada um reinicia sozinho se cair. Ctrl+C derruba tudo de forma
+# Modo "screen" (o de sempre): sobe WARP (SOCKS 127.0.0.1:40000) e o site (127.0.0.1:5180). Cada um reinicia sozinho se cair. Ctrl+C derruba tudo de forma
 # graciosa: o site devolve as tarefas em andamento pra fila e elas continuam no próximo start.
 #
 # Quando os serviços systemd estiverem instalados (deploy/systemd), use eles no lugar deste script.
@@ -53,7 +52,15 @@ supervise warp "$BIN/wireproxy" -s -c warp/wireproxy.conf & pids+=($!)
 # --max-semi-space-size=8: área de objetos novos do Node com 8 MB (o padrão chega a 16) = ~17 MB a
 # menos de RAM por processo. Menor que 8 piora (testado na VPS em 2026-12-04).
 NODE_MEM=--max-semi-space-size=8
-supervise pot node $NODE_MEM pot-provider/server/build/main.js & pids+=($!)
+# PO token: sem servidor fixo (era ~150 MB parado o tempo todo). O plugin bgutil do yt-dlp tenta o
+# servidor HTTP (127.0.0.1:4416), não acha e roda o script dele só quando o YouTube pede um token
+# (~3 s, cache de 6 h). O script fica no caminho padrão que o plugin procura: ~/bgutil-ytdlp-pot-provider.
+# Em 2026-12-06 o yt-dlp nem pedia token (usa os clientes tv/visionos). Pra voltar ao servidor fixo:
+#   CONVENUS_POT_SERVER=1 bash scripts/start-vps.sh
+[ -e "$HOME/bgutil-ytdlp-pot-provider" ] || ln -s "$PWD/pot-provider" "$HOME/bgutil-ytdlp-pot-provider"
+if [ "${CONVENUS_POT_SERVER:-0}" = 1 ]; then
+  supervise pot node $NODE_MEM pot-provider/server/build/main.js & pids+=($!)
+fi
 
 # yt-dlp: atualização segura (testa antes, espera a fila, volta a anterior se falhar), a cada 12 h.
 ( while true; do bash scripts/update-ytdlp.sh >> logs/update.log 2>&1; sleep 43200; done ) & pids+=($!)

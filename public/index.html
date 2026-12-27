@@ -329,10 +329,11 @@
   .jobs-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 10px; }
   .jobs-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
   .jobs-head .k { padding: 8px 14px; font-size: 13px; }
-  .job-list { display: flex; flex-direction: column; gap: 20px; }
-  .job { display: flex; flex-direction: column; gap: 10px; animation: rise .5s cubic-bezier(.22,1,.36,1) both; }
+  .job-list { display: flex; flex-direction: column; gap: 12px; }
+  .job { background: var(--fill); border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; animation: rise .5s cubic-bezier(.22,1,.36,1) both; }
   .job-row { display: flex; align-items: center; gap: 12px; }
   .job-ico { width: 40px; height: 40px; border-radius: 12px; background: var(--fill); display: flex; align-items: center; justify-content: center; flex: none; color: var(--mut); }
+  .job .job-ico { background: var(--card); }
   .job-ico.ok { color: var(--ok); }
   .job-ico.err { color: var(--err); }
   .job-ico.run { color: var(--ac); }
@@ -342,9 +343,9 @@
   .job-sub.err { color: var(--err); }
   .job-pct { font-size: 13px; font-weight: 600; color: var(--ac-text); flex: none; }
   .job .k.icon-btn { width: 42px; height: 42px; border-radius: 50%; }
-  .track { height: 8px; border-radius: 99px; background: var(--fill); margin-left: 52px; }
+  .track { height: 8px; border-radius: 99px; background: var(--card); margin: 2px 8px 4px 0; }
   .track i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--ac); position: relative; transition: width .6s cubic-bezier(.22,1,.36,1); }
-  .track i::after { content: ""; position: absolute; right: -7px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--ac); box-shadow: 0 0 0 4px var(--card); animation: pulse 1.6s ease-in-out infinite; }
+  .track i::after { content: ""; position: absolute; right: -7px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--ac); box-shadow: 0 0 0 4px var(--fill); animation: pulse 1.6s ease-in-out infinite; }
   .track.busy i { width: 100% !important; animation: breathe 1.4s ease-in-out infinite; }
   .track.busy i::after { display: none; }
   @keyframes pulse { 50% { transform: scale(.75); } }
@@ -418,7 +419,21 @@
   .dropover strong { font-size: 18px; font-weight: 600; }
   .dropover .drop-ico { width: 60px; height: 60px; border-radius: 18px; margin-bottom: 8px; }
   @keyframes fade { from { opacity: 0; } }
-  .job .acts { display: flex; gap: 8px; flex: none; }
+  .job .k { background: var(--card); }
+  .job .k:hover { background: var(--fill-hover); }
+  .job .k.icon-btn.mini { width: 36px; height: 36px; margin: -4px -4px -4px 0; background: transparent; color: var(--mut); }
+  .job .acts { display: flex; gap: 8px; }
+  .job .acts .k { min-height: 44px; padding: 8px 12px; font-size: 14px; white-space: nowrap; flex: 1 1 auto; min-width: 0; }
+  .job .acts .k svg { flex: none; }
+  @media (max-width: 450px) { .jobs { padding: 18px 14px; } .jobs-head { padding: 0 4px; } .job { padding: 12px; } .job .acts { gap: 6px; } .job .acts .k { padding: 8px; gap: 6px; font-size: 13.5px; } }
+  .job .acts .k.go { background: var(--cta); color: var(--cta-ink); font-weight: 600; }
+  .job .acts .k.go:hover { filter: brightness(1.06); }
+  .job .acts .k.icon-btn { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 14px; }
+  .job .acts .k.done { color: var(--ok); }
+  .job-from { font-size: 12px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jobs-head .btns { display: flex; gap: 8px; }
+  .job-sub, .job-note { overflow-wrap: anywhere; }
+  .fitem .resume { padding: 6px 12px; font-size: 13px; flex: none; }
   .k.icon-btn.done { color: var(--ok); }
   .trow { display: flex; gap: 6px; }
   .trow .k:first-child { flex: 1; min-width: 0; }
@@ -426,7 +441,9 @@
 
   /* converter | comprimir (dentro do card de arquivos) */
   .fseg { display: flex; width: 100%; box-shadow: none; background: var(--fill); margin-bottom: 18px; }
-  .fseg button { flex: 1; justify-content: center; }
+  .fseg button { flex: 1; justify-content: center; min-height: 42px; }
+  @media (max-width: 450px) { .fseg button { padding: 9px 4px; font-size: 13px; gap: 5px; } }
+  #targets:not([hidden]) + #cmpBox:not([hidden]) { margin-top: 20px; }
   .fseg .knob { background: var(--card); box-shadow: 0 1px 3px rgb(0 0 0 / .08); }
   .cmp { display: grid; gap: 22px; animation: rise .5s cubic-bezier(.22,1,.36,1) both; }
   @media (min-width: 640px) { .cmp { grid-template-columns: 220px minmax(0, 1fr); align-items: center; } }
@@ -654,6 +671,7 @@
             <span class="knob" aria-hidden="true"></span>
             <button type="button" role="tab" data-fmode="convert" aria-selected="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>Converter</button>
             <button type="button" role="tab" data-fmode="compress" aria-selected="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>Comprimir</button>
+            <button type="button" role="tab" data-fmode="both" aria-selected="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h10M11 5l3 3-3 3M20 13v7h-7M20 20l-6-6"/></svg>Os dois</button>
           </div>
           <div id="targets"></div>
           <div id="cmpBox" hidden></div>
@@ -667,10 +685,11 @@
     <div class="col">
       <section class="card jobs" style="animation-delay:.1s">
         <div class="jobs-head">
-          <h2>Conversões</h2>
+          <h2>Fila</h2>
+          <span class="btns"><button class="k" type="button" id="dlAll" hidden></button>
           <button class="k" type="button" id="clear" hidden>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Limpar
-          </button>
+          </button></span>
         </div>
         <div class="job-list" id="jobs"></div>
         <div class="empty mut" id="empty">
@@ -678,7 +697,7 @@
           Nada por aqui ainda.<br><span id="emptyText">Cola um link pra começar.</span>
         </div>
       </section>
-      <footer class="mut">Só este aparelho vê as suas conversões. Tudo é apagado 1 hora depois de pronto (arquivo de mais de 1 GB, em 10 minutos).</footer>
+      <footer class="mut">Só este aparelho vê a sua fila, e ela volta se você recarregar ou fechar a página. Tudo é apagado 1 hora depois de pronto (10 minutos se o arquivo passar de 1 GB ou se o site estiver cheio). O prazo de cada um aparece na fila.</footer>
     </div>
   </div>
 </div>
@@ -696,6 +715,7 @@ const $ = (s) => document.querySelector(s);
 const state = { info: null, url: '', sel: 0, kind: 'mp4', quality: { mp4: null, mp3: '320' }, variant: 0, jobs: [] };
 const RES_NAMES = { 4320: '8K', 2160: '4K', 1440: '2K', 1080: 'Full HD', 720: 'HD' };
 const ACTIVE = ['queued', 'running'];
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 const CAN_COPY = Boolean(window.ClipboardItem && navigator.clipboard?.write);
 
 // Plataformas: nome, cor e como reconhecer pelo link.
@@ -765,6 +785,8 @@ const ICONS = {
   doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   table: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10"/>',
   box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
+  share: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v8h14v-8"/>',
+  link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   again: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
   open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
@@ -787,6 +809,7 @@ function fmtDur(s) {
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
+const fmtLong = (s) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h${m ? ` ${m} min` : ''}` : `${Math.max(1, m)} min`; };
 function fmtSize(b) {
   if (!b) return '';
   const u = ['B', 'KB', 'MB', 'GB']; let i = 0;
@@ -861,6 +884,7 @@ async function lookup(url) {
   if (!url || url === state.url) return;
   const my = ++seq;
   state.url = url;
+  try { sessionStorage.setItem('gc-url', url); } catch {}
   const p = platformOfUrl(url);
   setPlatform(p);
   $('#formErr').hidden = true;
@@ -986,7 +1010,7 @@ function renderPost() {
     const vidList = tracks && i.items.some((x) => x.kind === 'video');
     // Lista: toca nas faixas pra escolher; o conversor embaixo baixa as escolhidas (ou todas).
     $('#allPhotos').hidden = !(photos > 1 || tracks);
-    $('#allPhotos').innerHTML = tracks ? (state.picked.size === i.items.length ? 'Desmarcar todas' : `${svg('ok', 14, 2.6)}Selecionar todas`) : `${svg('dl', 14)}Baixar ${photos} fotos`;
+    $('#allPhotos').innerHTML = tracks ? (state.picked.size === i.items.length ? 'Desmarcar todas' : `${svg('ok', 14, 2.6)}Selecionar todas`) : `${svg('dl', 14)}Pôr as ${photos} fotos na fila`;
     $('#gallery').className = tracks ? `tracks${vidList ? ' wide' : ''}` : 'gallery';
     if (tracks) {
       $('#galleryLabel').textContent = vidList ? `${i.items.length} vídeos` : `${i.items.length} faixas`;
@@ -994,7 +1018,7 @@ function renderPost() {
     } else $('#gallery').innerHTML = i.items.map((x, n) => {
       const pic = x.thumb ? `<img src="${esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : svg(x.kind === 'audio' ? 'music' : 'image', 30, 1.6);
       const action = x.kind === 'image'
-        ? `<div class="trow"><a class="k" href="${esc(mediaLink(x.url, nameFor(i, n)))}" download>${svg('dl', 15)}Baixar</a>${CAN_COPY ? `<button class="k icon-btn" type="button" data-copy="${esc(mediaLink(x.url, nameFor(i, n)))}" aria-label="Copiar a foto" title="Copiar a foto">${svg('copy', 16)}</button>` : ''}</div>`
+        ? `<div class="trow"><a class="k" href="${esc(mediaLink(x.url, nameFor(i, n)))}" download data-photo="${n}">${svg('dl', 15)}Baixar</a>${CAN_COPY ? `<button class="k icon-btn" type="button" data-copy="${esc(mediaLink(x.url, nameFor(i, n)))}" aria-label="Copiar a foto" title="Copiar a foto">${svg('copy', 16)}</button>` : ''}</div>`
         : `<span class="k">${n === state.sel ? 'Selecionado' : 'Converter'}</span>`;
       return `<div class="tile${n === state.sel && x.kind !== 'image' ? ' sel' : ''}" data-n="${n}" ${x.kind !== 'image' ? 'role="button" tabindex="0"' : ''} style="animation-delay:${n * 40}ms">
         <div class="pic">${pic}${x.kind !== 'image' ? `<span class="play">${svg(x.kind === 'audio' ? 'music' : 'play', 16)}</span>` : ''}<span class="tag">${esc(itemTag(x))}</span></div>
@@ -1055,7 +1079,7 @@ function renderListConvert(i) {
   const word = video ? (n === 1 ? 'vídeo escolhido' : 'vídeos escolhidos') : (n === 1 ? 'faixa escolhida' : 'faixas escolhidas');
   $('#convertLabel').innerHTML = n
     ? `<strong style="color:var(--ink)">${n} de ${items.length}</strong> ${word}`
-    : video ? 'Toca nos vídeos pra escolher, ou baixa todos.' : 'Toca nas faixas pra escolher, ou baixa todas.';
+    : video ? 'Toca nos vídeos pra escolher, ou pega todos.' : 'Toca nas faixas pra escolher, ou pega todas.';
   const tabs = [['mp4', 'MP4', 'video'], ['mp3', 'MP3', 'music'], ['wav', 'WAV', 'wave']].filter(([k]) => avail[k]);
   const tabEl = document.querySelector('.tabs');
   tabEl.style.gridTemplateColumns = `repeat(${tabs.length}, minmax(0, 1fr))`;
@@ -1083,7 +1107,7 @@ function renderListConvert(i) {
     note.hidden = false;
   }
   const what = n ? `${n} ${noun(items, n)}` : `${video ? 'todos' : 'todas'} (${items.length})`;
-  $('#goWrap').innerHTML = `<button class="cta" type="button" id="goList">${svg('dl', 20, 2.4)}Baixar ${what} em ${state.kind.toUpperCase()}</button>`;
+  $('#goWrap').innerHTML = `<button class="cta" type="button" id="goList">${svg('run', 20, 2.4)}Preparar ${what} em ${state.kind.toUpperCase()}</button>`;
 }
 
 // ---------- Mix do YouTube ----------
@@ -1183,7 +1207,7 @@ $('#mixSec').addEventListener('keydown', (e) => {
 });
 
 function renderConvert(it, base, multi) {
-  const avail = { mp4: it.kind === 'video', mp3: it.hasAudio, wav: it.hasAudio, gif: it.kind === 'video' && !it.search };
+  const avail = { mp4: it.kind === 'video', mp3: it.hasAudio, wav: it.hasAudio, gif: it.kind === 'video' && !it.search && !it.ytLive };
   if (!avail[state.kind]) state.kind = Object.keys(avail).find((k) => avail[k]) || 'mp4';
   $('#convertLabel').hidden = !multi;
   $('#convertLabel').textContent = it.label
@@ -1236,9 +1260,7 @@ function renderConvert(it, base, multi) {
     chips.innerHTML = vs.map((v, n) =>
       `<button class="k" type="button" data-v="${n}" aria-pressed="${n === state.variant}">${esc(v.label || (v.height ? `${v.height}p` : 'Original'))}${n === 0 && vs.length > 1 ? ' <small>melhor</small>' : ''}</button>`).join('');
     if (state.info.platform === 'TikTok') { note.textContent = 'Sem marca d\'água.'; note.hidden = false; }
-    go = it.hls || clipped
-      ? `<button class="cta" type="button" id="go">${svg('dl', 20, 2.4)}${clipped ? `Cortar e baixar MP4${suffix}` : 'Baixar MP4'}</button>`
-      : `<a class="cta" href="${esc(mediaLink(vs[state.variant].url, base))}" download>${svg('dl', 20, 2.4)}Baixar MP4</a>`;
+    go = `<button class="cta" type="button" id="go">${svg('dl', 20, 2.4)}${clipped ? `Cortar em MP4${suffix}` : 'Preparar MP4'}</button>`;
   } else if (state.kind === 'mp3') {
     $('#qLabel').textContent = 'Qualidade';
     chips.innerHTML = ['320', '256', '192', '128'].map((q) =>
@@ -1253,6 +1275,16 @@ function renderConvert(it, base, multi) {
     note.textContent = 'WAV é pesado: uns 10 MB por minuto.';
     note.hidden = false;
     go = `<button class="cta" type="button" id="go">${svg('dl', 20, 2.4)}Converter pra WAV${suffix}</button>`;
+  }
+  // Live do YouTube ainda rolando: do começo, ou só os últimos minutos, até agora.
+  if (it.ytLive) {
+    const el = it.liveStart ? Math.max(0, (Date.now() - it.liveStart) / 1000) : 0;
+    const long = el > 4 * 3600;
+    const opts = [[0, long ? 'Últimas 4 h' : 'Do começo'], [600, 'Últimos 10 min'], [1800, 'Últimos 30 min'], [3600, 'Última 1 h']].filter(([v]) => !v || !el || v < el);
+    if (!opts.some(([v]) => v === state.liveLast)) state.liveLast = 0;
+    $('#goWrap').innerHTML = `<p class="note live-note"><span class="dot"></span><span>Live rolando${el ? ` há ${fmtLong(el)}` : ''}. Pega ${state.liveLast ? 'esse pedaço' : long ? 'as últimas 4 horas' : 'do começo'} até o momento em que você tocar no botão, sem esperar acabar.</span></p>
+      <p class="label mut">Quanto da live</p><div class="chips" style="margin-bottom:20px">${opts.map(([v, l]) => `<button class="k" type="button" data-live="${v}" aria-pressed="${v === state.liveLast}">${l}</button>`).join('')}</div>${go}`;
+    return;
   }
   // Live da Twitch ainda rolando: baixa o que já foi transmitido (o servidor pega até o ponto atual).
   if (it.growing) {
@@ -1293,6 +1325,9 @@ function subsBlock(it) {
 $('#gallery').addEventListener('click', (e) => {
   const c = e.target.closest('[data-copy]');
   if (c) return copyImage(c.dataset.copy, c);
+  const ph = e.target.closest('[data-photo]');
+  // A foto baixa na hora (foi um toque no Baixar) e também fica na fila, pra copiar ou baixar de novo.
+  if (ph) { const n = Number(ph.dataset.photo); startJob(state.info.items[n], n, 'img', null).catch(() => {}); return; }
   if (e.target.closest('a')) return;
   const t = e.target.closest('.tile[role=button], .trk');
   if (t) pickOrSelect(t);
@@ -1320,11 +1355,8 @@ $('#allPhotos').addEventListener('click', async () => {
     document.querySelectorAll('#gallery .trk').forEach((r) => { const on = state.picked.has(Number(r.dataset.n)); r.classList.toggle('on', on); r.setAttribute('aria-checked', on); });
     return listChanged();
   }
-  for (const [n, x] of i.items.entries()) {
-    if (x.kind !== 'image') continue;
-    triggerDownload(mediaLink(x.url, nameFor(i, n)));
-    await new Promise((r) => setTimeout(r, 700));
-  }
+  await sendMany(i.items.filter((x) => x.kind === 'image'), 'img', null, $('#allPhotos'));
+  toQueue();
 });
 document.querySelector('.tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-kind]');
@@ -1345,6 +1377,8 @@ $('#chips').addEventListener('click', (e) => {
 });
 
 $('#goWrap').addEventListener('click', (e) => {
+  const lv = e.target.closest('[data-live]');
+  if (lv) { state.liveLast = Number(lv.dataset.live); return refreshConvert(); }
   const f = e.target.closest('[data-fps]');
   if (f) { state.cut.gif.fps = Number(f.dataset.fps); refreshConvert(); }
 });
@@ -1669,7 +1703,7 @@ function cutForGif() {
 function cutSync(it) {
   const wrap = $('#cutWrap');
   // Só pra um vídeo/áudio aberto sozinho (não em lista) que o servidor baixa ou converte.
-  const can = (it.kind === 'video' || it.kind === 'audio') && !it.search && it.page == null;
+  const can = (it.kind === 'video' || it.kind === 'audio') && !it.search && it.page == null && !it.ytLive;
   if (!can) { wrap.innerHTML = ''; state.cut.key = ''; return; }
   const key = `${state.url}#${state.sel}`;
   if (state.cut.key !== key || !$('#cutTog')) {
@@ -1993,13 +2027,10 @@ $('#goWrap').addEventListener('click', async (e) => {
   try {
     const job = await api('/api/jobs', {
       method: 'POST',
-      body: JSON.stringify({ url: state.url, ...jobRef(it, state.sel), kind, quality: state.quality[kind], title, subs, clip: cutPayload(kind) }),
+      body: JSON.stringify({ url: state.url, ...jobRef(it, state.sel), kind, quality: state.quality[kind], title, subs, clip: it.ytLive ? undefined : cutPayload(kind), variant: state.variant, ...(it.ytLive ? { liveLast: state.liveLast } : {}) }),
     });
-    job.platform = i.platform;
-    state.jobs.unshift(job);
-    saveJobs();
-    renderJobs();
-    poll();
+    addJob(job);
+    toQueue();
   } catch (err) {
     alert(err.message);
   } finally {
@@ -2011,11 +2042,17 @@ async function startJob(it, n, kind, quality) {
   const i = state.info;
   const title = fileBase(it.label || (i.items.length > 1 ? `${i.title} (${n + 1})` : i.title));
   const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ url: state.url, ...jobRef(it, n), kind, quality, title }) });
-  job.platform = i.platform;
-  state.jobs.unshift(job);
+  addJob(job);
+}
+function addJob(job) {
+  if (!state.jobs.some((j) => j.id === job.id)) state.jobs.unshift(job);
   saveJobs();
   renderJobs();
   poll();
+}
+// No celular a fila fica embaixo: rola até ela.
+function toQueue() {
+  if (matchMedia('(max-width: 999px)').matches) document.querySelector('.jobs').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // Várias de uma vez (faixas escolhidas, a lista toda ou vídeos da Mix): uma tarefa por item.
@@ -2044,6 +2081,7 @@ $('#goWrap').addEventListener('click', async (e) => {
   const i = state.info;
   const picked = state.picked.size ? [...state.picked].sort((a, b) => a - b).map((n) => i.items[n]) : [...i.items];
   await sendMany(picked, state.kind, state.quality[state.kind] ?? (state.kind === 'mp4' ? 720 : null), btn);
+  toQueue();
   if (state.info !== i) return;
   state.picked.clear();
   document.querySelectorAll('#gallery .trk.on').forEach((r) => { r.classList.remove('on'); r.setAttribute('aria-checked', 'false'); });
@@ -2079,9 +2117,11 @@ $('#pWho').addEventListener('click', (e) => {
 const FMT = { compress: 'comprimido', jpg: 'JPG', b64: 'Base64', unpack: 'descompactado', md: 'Markdown', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', odt: 'ODT', bin: 'arquivo', audio: 'áudio' };
 const fmtName = (x) => FMT[x] || String(x || '').toUpperCase();
 function jobLabel(j) {
-  if (j.from !== undefined) return `${fmtName(j.from)} → ${fmtName(j.kind)}`;
+  if (j.from !== undefined) return j.format ? `${fmtName(j.from)} → ${fmtName(j.format)} comprimido` : `${fmtName(j.from)} → ${fmtName(j.kind)}`;
+  if (j.kind === 'img') return `${j.platform ? `${j.platform} · ` : ''}Foto${j.ext ? ` ${j.ext.toUpperCase()}` : ''}`;
   const k = j.kind === 'mp4' ? (j.quality ? `MP4 ${j.quality}p` : 'MP4') : j.kind === 'mp3' ? `MP3 ${j.quality}` : j.kind === 'srt' ? 'Legenda' : j.kind === 'gif' ? 'GIF' : 'WAV';
-  return j.platform ? `${j.platform} · ${k}` : k;
+  const live = j.live ? ` · live, ${j.liveLast ? `últimos ${j.liveLast / 60} min` : 'do começo'}` : '';
+  return (j.platform ? `${j.platform} · ${k}` : k) + live;
 }
 
 const HOUR = 3_600_000;
@@ -2096,9 +2136,31 @@ setInterval(() => {
   if (state.jobs.some((j) => j.status === 'done' && j.expiresAt && j.expiresAt - Date.now() < 15 * 60_000) || changed) renderJobs();
 }, 20_000);
 function saveJobs() {
-  store('gc-jobs', state.jobs.filter((j) => j.status !== 'expired' && recent(j)).slice(0, 30));
+  store('gc-jobs', state.jobs.filter((j) => j.status !== 'expired' && recent(j)).slice(0, 200));
 }
 try { localStorage.removeItem('gc-hidden'); } catch {}
+
+// O que dá pra copiar em cada caso. O navegador só deixa pôr imagem e texto na área de
+// transferência: vídeo, áudio, GIF animado e PDF vão pelo Compartilhar (celular) ou por um link.
+const TEXT_EXT = ['txt', 'srt', 'vtt', 'csv', 'tsv', 'json', 'yaml', 'md'];
+const MIME = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', gif: 'image/gif', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', pdf: 'application/pdf' };
+function extKind(x) {
+  if (['mp4', 'mov', 'webm', 'mkv', 'avi'].includes(x)) return 'video';
+  if (['mp3', 'm4a', 'wav', 'ogg', 'opus', 'flac', 'aac', 'aiff'].includes(x)) return 'audio';
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'bmp'].includes(x)) return 'image';
+  return TEXT_EXT.includes(x) ? 'text' : '';
+}
+function canShareFile(ext) {
+  try { return TOUCH && Boolean(navigator.canShare?.({ files: [new File(['x'], `a.${ext}`, { type: MIME[ext] || 'application/octet-stream' })] })); } catch { return false; }
+}
+const SHARE_MAX = 300 * 1024 * 1024; // o arquivo inteiro passa pela memória do celular
+function copyMode(j) {
+  const kind = extKind(j.ext);
+  if (kind === 'image' && j.ext !== 'gif' && CAN_COPY) return { mode: 'img', ico: 'copy', label: 'Copiar', hint: 'Copia a imagem: é só colar em outro app' };
+  if (kind === 'text' && j.size < 5e6 && navigator.clipboard?.writeText) return { mode: 'text', ico: 'copy', label: 'Copiar texto', hint: 'Copia o texto do arquivo' };
+  if (j.size < SHARE_MAX && canShareFile(j.ext)) return { mode: 'share', ico: 'share', label: 'Compartilhar', hint: 'Manda o arquivo pra outro app, sem baixar' };
+  return { mode: 'link', ico: 'link', label: 'Copiar link', hint: 'Copia um link do arquivo, que vale até ele ser apagado. Quem tiver o link consegue abrir.' };
+}
 
 // A fila é atualizada no lugar: cada conversão mantém o mesmo elemento (a animação de entrada
 // roda uma vez só) e, enquanto só muda o progresso, mexe só no texto e na largura da barra.
@@ -2107,32 +2169,37 @@ function jobView(j) {
   const pctNum = j.status === 'running' && j.percent > 0 ? Math.min(99, Math.floor(j.percent)) : null;
   const busy = j.status === 'queued' || (j.status === 'running' && pctNum === null);
   const lbl = esc(jobLabel(j));
-  let ico = 'wait', cls = '', sub = `${lbl} · ${esc(j.phase)}`;
+  let ico = 'wait', cls = '', sub = esc(j.phase);
+  if (j.status === 'queued') sub = j.ahead ? `Na fila · ${j.ahead} na frente` : esc(j.phase);
   if (j.status === 'running') {
-    ico = 'run'; cls = 'run';
-    if (pctNum !== null) sub = `${lbl} · ${j.speed ? esc(j.speed) : esc(j.phase)}${j.eta ? ' · falta ' + esc(j.eta) : ''}`;
+    ico = j.live ? 'live' : 'run'; cls = 'run';
+    sub = `${esc(j.phase)}${j.speed ? ` · ${esc(j.speed)}` : ''}${j.eta ? ` · falta ${esc(j.eta)}` : ''}`;
   }
   if (j.status === 'done') {
-    ico = 'ok'; cls = 'ok';
+    ico = { image: 'image', video: 'video', audio: 'music', text: 'doc' }[extKind(j.ext)] || 'ok'; cls = 'ok';
     const clip = j.clip ? ` · ${j.clip.end ? `${fmtT(j.clip.start).replace(/\.0$/, '')}–${fmtT(j.clip.end).replace(/\.0$/, '')}` : 'recortado'}` : '';
-    sub = j.note ? `<span class="job-note${j.missed ? ' miss' : ''}">${esc(j.note)}</span>` : `${lbl}${esc(clip)} · ${fmtSize(j.size)}`;
-    // Arquivo grande (ou muita coisa pronta junta) some em 10 min: avisa quanto falta.
+    sub = `<span class="job-note${j.missed ? ' miss' : ''}">Pronto${esc(clip)} · ${j.note ? `${j.from === undefined ? `${fmtSize(j.size)} · ` : ''}${esc(j.note)}` : fmtSize(j.size)}</span>`;
+    // Quanto falta pra sumir (arquivo grande some em 10 min).
     const left = j.expiresAt ? j.expiresAt - Date.now() : Infinity;
-    if (left < 15 * 60_000) sub += ` <span class="job-exp">· apaga ${left < 60_000 ? 'já já' : `em ${Math.ceil(left / 60_000)} min`}</span>`;
+    if (left < Infinity) sub += ` <span class="${left < 15 * 60_000 ? 'job-exp' : 'mut'}">· apaga ${left < 60_000 ? 'já já' : `em ${Math.min(60, Math.ceil(left / 60_000))} min`}</span>`;
   }
   if (j.status === 'error') { ico = 'err'; cls = 'err'; sub = esc(j.error); }
-  if (j.status === 'canceled') { ico = 'x'; sub = `${lbl} · cancelado`; }
-  if (j.status === 'expired') { ico = 'wait'; sub = `${lbl} · expirou`; }
-  const action = j.status === 'done'
-    ? `<div class="acts">${j.from !== undefined ? `<button class="k icon-btn" type="button" data-again="${esc(j.id)}" aria-label="Comprimir de novo" title="Comprimir de novo">${svg('again', 17)}</button>` : ''}${j.image && CAN_COPY ? `<button class="k icon-btn" type="button" data-copy="/api/jobs/${esc(j.id)}/file" aria-label="Copiar a imagem" title="Copiar a imagem">${svg('copy', 17)}</button>` : ''}<a class="k icon-btn" href="/api/jobs/${esc(j.id)}/file" download aria-label="Baixar" title="Baixar">${svg('dl')}</a></div>`
-    : active ? `<button class="k icon-btn" type="button" data-cancel="${j.id}" aria-label="Cancelar">${svg('x', 16)}</button>` : '';
-  const shape = `${j.status}|${busy}|${pctNum !== null}|${j.image && CAN_COPY}|${j.title}`;
+  if (j.status === 'canceled') { ico = 'x'; sub = 'Cancelado'; }
+  if (j.status === 'expired') { ico = 'wait'; sub = 'Já foi apagado'; }
+  const id = esc(j.id);
+  const corner = active ? `<button class="k icon-btn mini" type="button" data-cancel="${id}" aria-label="Cancelar" title="Cancelar">${svg('x', 16)}</button>`
+    : `<button class="k icon-btn mini" type="button" data-del="${id}" aria-label="Tirar da fila" title="Tirar da fila e apagar">${svg('x', 15)}</button>`;
+  const cm = j.status === 'done' ? copyMode(j) : null;
+  const acts = j.status === 'done' ? `<div class="acts"><a class="k go" href="/api/jobs/${id}/file" download>${svg('dl', 17)}Baixar</a>
+      <button class="k" type="button" data-cp="${cm.mode}" data-id="${id}" title="${esc(cm.hint)}">${svg(cm.ico, 17)}<span>${cm.label}</span></button>
+      ${['image', 'video', 'audio'].includes(extKind(j.ext)) || j.ext === 'pdf' ? `<button class="k icon-btn" type="button" data-again="${id}" aria-label="Comprimir ou converter" title="Comprimir ou converter">${svg('again', 17)}</button>` : ''}</div>` : '';
+  const shape = `${j.status}|${busy}|${pctNum !== null}|${cm?.mode}|${j.title}|${lbl}`;
   const html = `<div class="job-row">
       <div class="job-ico ${cls}">${svg(ico)}</div>
-      <div class="job-main"><div class="job-name">${esc(j.title)}</div><div class="job-sub${j.status === 'error' ? ' err' : ''}">${sub}</div></div>
-      ${pctNum !== null ? `<span class="job-pct">${pctNum}%</span>` : ''}${action}
+      <div class="job-main"><div class="job-name" title="${esc(j.title)}">${esc(j.title)}</div><div class="job-from">${lbl}</div><div class="job-sub${j.status === 'error' ? ' err' : ''}">${sub}</div></div>
+      ${pctNum !== null ? `<span class="job-pct">${pctNum}%</span>` : ''}${corner}
     </div>
-    ${active ? `<div class="track${busy ? ' busy' : ''}"><i style="width:${pctNum ?? 0}%"></i></div>` : ''}`;
+    ${active ? `<div class="track${busy ? ' busy' : ''}"><i style="width:${pctNum ?? 0}%"></i></div>` : ''}${acts}`;
   return { shape, html, sub, pct: pctNum };
 }
 
@@ -2140,6 +2207,9 @@ function renderJobs() {
   const list = state.jobs;
   $('#empty').hidden = list.length > 0;
   $('#clear').hidden = !list.some((j) => !ACTIVE.includes(j.status));
+  const ready = list.filter((j) => j.status === 'done').length;
+  $('#dlAll').hidden = ready < 2;
+  if (ready > 1) $('#dlAll').innerHTML = `${svg('dl', 15)}Baixar os ${ready}`;
   const box = $('#jobs');
   const old = new Map([...box.children].map((el) => [el.dataset.id, el]));
   let prev = null;
@@ -2167,8 +2237,16 @@ function renderJobs() {
 }
 
 $('#jobs').addEventListener('click', async (e) => {
-  const c = e.target.closest('[data-copy]');
-  if (c) return copyImage(c.dataset.copy, c);
+  const c = e.target.closest('[data-cp]');
+  if (c) return copyJob(state.jobs.find((j) => j.id === c.dataset.id), c);
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    api(`/api/jobs/${del.dataset.del}`, { method: 'DELETE' }).catch(() => {});
+    gone.add(del.dataset.del);
+    state.jobs = state.jobs.filter((j) => j.id !== del.dataset.del);
+    saveJobs();
+    return renderJobs();
+  }
   const ag = e.target.closest('[data-again]');
   if (ag) return reuseJob(ag.dataset.again, ag);
   const b = e.target.closest('[data-cancel]');
@@ -2177,50 +2255,55 @@ $('#jobs').addEventListener('click', async (e) => {
   await api(`/api/jobs/${b.dataset.cancel}`, { method: 'DELETE' }).catch(() => {});
 });
 
+$('#dlAll').addEventListener('click', async () => {
+  const btn = $('#dlAll');
+  btn.disabled = true;
+  for (const j of state.jobs.filter((x) => x.status === 'done')) {
+    triggerDownload(`/api/jobs/${j.id}/file`);
+    await new Promise((r) => setTimeout(r, 900)); // o navegador engole downloads grudados
+  }
+  btn.disabled = false;
+});
+
 $('#clear').addEventListener('click', () => {
   // Apaga de vez no servidor (arquivo e histórico) o que já terminou.
   const done = state.jobs.filter((j) => !ACTIVE.includes(j.status));
-  for (const j of done) api(`/api/jobs/${j.id}`, { method: 'DELETE' }).catch(() => {});
+  for (const j of done) { gone.add(j.id); api(`/api/jobs/${j.id}`, { method: 'DELETE' }).catch(() => {}); }
   state.jobs = state.jobs.filter((j) => ACTIVE.includes(j.status));
   saveJobs();
   renderJobs();
 });
 
+// A lista do servidor é a que vale: traz também o que foi mandado de outra aba deste navegador.
+// Nada baixa sozinho: só tocando no Baixar.
+const gone = new Set(); // tirados da fila agora (o servidor pode responder com eles mais uma vez)
+async function refreshJobs() {
+  const asked = Date.now();
+  const { jobs } = await api('/api/jobs?limit=200');
+  const seen = new Set(jobs.map((j) => j.id));
+  const kept = state.jobs.filter((j) => !seen.has(j.id)).flatMap((j) => {
+    if (j.createdAt > asked - 10_000) return [j]; // acabou de ser criada
+    return j.status === 'done' || j.status === 'expired' ? [{ ...j, status: 'expired' }] : [];
+  });
+  state.jobs = [...jobs.filter((j) => !gone.has(j.id)), ...kept].sort((a, b) => b.createdAt - a.createdAt);
+  saveJobs();
+  renderJobs();
+}
 let polling = false;
 async function poll() {
   if (polling) return;
   polling = true;
-  while (state.jobs.some((j) => ACTIVE.includes(j.status) || j.recheck)) {
-    // Um pedido só pra lista inteira (antes era um por tarefa: playlist de 200 = 200 pedidos/s).
-    try {
-      const { jobs } = await api('/api/jobs?limit=200');
-      const byId = new Map(jobs.map((x) => [x.id, x]));
-      for (const j of state.jobs.filter((x) => ACTIVE.includes(x.status) || x.recheck)) {
-        const upd = byId.get(j.id);
-        if (!upd) {
-          // Só some da lista do servidor quem expirou (ou é de outro aparelho).
-          if (Date.now() - (j.createdAt || 0) > 10_000) j.status = 'expired';
-          delete j.recheck;
-          continue;
-        }
-        const wasDone = j.status === 'done';
-        const fresh = !j.recheck;
-        Object.assign(j, upd);
-        delete j.recheck;
-        if (fresh && !wasDone && j.status === 'done' && !j.image) triggerDownload(`/api/jobs/${j.id}/file`);
-      }
-      // Muita coisa pronta junta encurta o prazo das que já estavam prontas também.
-      for (const j of state.jobs) {
-        const u = byId.get(j.id);
-        if (u && j.status === 'done' && u.expiresAt) j.expiresAt = u.expiresAt;
-      }
-    } catch { /* sem rede ou limite: tenta de novo no próximo ciclo */ }
-    saveJobs();
-    renderJobs();
-    await new Promise((r) => setTimeout(r, 1000));
+  while (state.jobs.some((j) => ACTIVE.includes(j.status))) {
+    await refreshJobs().catch(() => {}); // sem rede ou limite: tenta de novo no próximo ciclo
+    await new Promise((r) => setTimeout(r, document.hidden ? 4000 : 1000));
   }
   polling = false;
 }
+// Voltou pra página (outra aba, celular desbloqueado): atualiza na hora.
+const wake = () => { if (!document.hidden) refreshJobs().then(poll).catch(() => {}); };
+document.addEventListener('visibilitychange', wake);
+addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+addEventListener('online', wake);
 
 function triggerDownload(href) {
   const a = document.createElement('a');
@@ -2235,15 +2318,7 @@ function triggerDownload(href) {
 // enquanto ele não responde.
 state.jobs = load('gc-jobs', []).filter(recent);
 renderJobs();
-api('/api/jobs?limit=30').then(({ jobs }) => {
-  state.jobs = jobs;
-  saveJobs();
-  renderJobs();
-  if (state.jobs.some((j) => ACTIVE.includes(j.status))) poll();
-}).catch(() => {
-  state.jobs = state.jobs.map((j) => ({ ...j, recheck: true }));
-  if (state.jobs.length) poll();
-});
+refreshJobs().catch(() => {}).then(poll);
 
 // ---------- copiar imagem ----------
 async function asPng(blob) {
@@ -2259,8 +2334,9 @@ function flash(btn, ok) {
   const old = btn.innerHTML;
   btn.innerHTML = svg(ok ? 'ok' : 'err', 17);
   btn.classList.toggle('done', ok);
+  const title = btn.title;
   btn.title = ok ? 'Copiada!' : 'Não deu pra copiar aqui';
-  setTimeout(() => { btn.innerHTML = old; btn.classList.remove('done'); btn.title = 'Copiar a imagem'; }, 1600);
+  setTimeout(() => { btn.innerHTML = old; btn.classList.remove('done'); btn.title = title; }, 1600);
 }
 async function copyImage(url, btn) {
   try {
@@ -2275,6 +2351,67 @@ async function copyImage(url, btn) {
     flash(btn, true);
   } catch {
     flash(btn, false);
+  }
+}
+
+// ---------- copiar um item da fila ----------
+function say(btn, text, ok = true, ms = 2000) {
+  const old = btn._old || btn.innerHTML;
+  btn._old = old;
+  btn.innerHTML = `${svg(ok ? 'ok' : 'err', 17)}<span>${esc(text)}</span>`;
+  btn.classList.toggle('done', ok);
+  clearTimeout(btn._t);
+  if (ms) btn._t = setTimeout(() => { btn.innerHTML = old; btn._old = null; btn.classList.remove('done'); }, ms);
+}
+// O texto chega depois do toque, mas o pedido de copiar vai junto com ele (o Safari exige).
+async function copyText(promise) {
+  if (window.ClipboardItem) {
+    try { return await navigator.clipboard.write([new ClipboardItem({ 'text/plain': promise.then((t) => new Blob([t], { type: 'text/plain' })) })]); } catch { /* navegador sem promessa no ClipboardItem */ }
+  }
+  return navigator.clipboard.writeText(await promise);
+}
+const shareReady = new Map(); // id -> arquivo já na memória, esperando o segundo toque
+async function copyJob(j, btn) {
+  if (!j || btn.disabled) return;
+  const file = `/api/jobs/${j.id}/file`;
+  const mode = btn.dataset.cp;
+  try {
+    if (mode === 'img') {
+      const png = fetch(file).then((r) => { if (!r.ok) throw new Error('sumiu'); return r.blob(); }).then(asPng);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      say(btn, 'Copiada!');
+    } else if (mode === 'text') {
+      await copyText(fetch(file).then((r) => { if (!r.ok) throw new Error('sumiu'); return r.text(); }));
+      say(btn, 'Copiado!');
+    } else if (mode === 'link') {
+      await copyText(api(`/api/jobs/${j.id}/link`, { method: 'POST' }).then((x) => location.origin + x.path));
+      say(btn, 'Link copiado!');
+    } else {
+      let f = shareReady.get(j.id);
+      if (!f) {
+        btn.disabled = true;
+        say(btn, 'Preparando…', true, 0);
+        const r = await fetch(file);
+        if (!r.ok) throw new Error('sumiu');
+        f = new File([await r.blob()], j.filename || `${j.title}.${j.ext}`, { type: MIME[j.ext] || 'application/octet-stream' });
+        shareReady.clear(); // um por vez na memória
+        shareReady.set(j.id, f);
+        btn.disabled = false;
+      }
+      try {
+        await navigator.share({ files: [f] });
+        shareReady.delete(j.id);
+        say(btn, 'Pronto!');
+      } catch (e) {
+        if (e.name === 'AbortError') return say(btn, 'Fechado', true, 800);
+        // Demorou pra buscar o arquivo e o navegador pede um toque novo.
+        if (e.name === 'NotAllowedError') return say(btn, 'Toca de novo', true, 0);
+        throw e;
+      }
+    }
+  } catch {
+    btn.disabled = false;
+    say(btn, 'Não deu', false);
   }
 }
 
@@ -2336,9 +2473,10 @@ const FILE_ICON = { video: 'video', audio: 'music', image: 'image', pdf: 'doc', 
 // Sugestão de formato quando o arquivo chega (o primeiro desta lista que existir pra ele).
 const PREFER = ['mp4', 'mp3', 'jpg', 'png', 'csv', 'json', 'vtt', 'srt', 'pdf', 'html', 'unpack', 'zip'];
 state.files = [];
-state.fileTo = '';
+state.fileTo = load('gc-to', '');
+state.bothTo = load('gc-both', 'mp4');
 
-const touch = matchMedia('(pointer: coarse)').matches;
+const touch = TOUCH;
 $('#dropSub').textContent = `ou ${touch ? 'toca' : 'clica'} pra escolher · até 4 GB cada`;
 
 // SVG vira PNG aqui no navegador (desenhar SVG no servidor abriria brecha pra ler arquivos de lá).
@@ -2368,64 +2506,180 @@ async function rasterSvg(file) {
   }
 }
 
-function sendFile(e, file, hint) {
+// O arquivo que está subindo fica guardado no navegador (até 500 MB) até chegar inteiro: se a página
+// recarregar no meio, o envio continua sozinho de onde parou. Maior que isso, é só escolher ele de novo.
+const KEEP_MAX = 500 * 1024 * 1024;
+const kept = {
+  db: null,
+  open() {
+    this.db = this.db || new Promise((ok, no) => {
+      const r = indexedDB.open('convenus', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('envios');
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+    return this.db;
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    return new Promise((ok, no) => {
+      const t = db.transaction('envios', mode);
+      const q = fn(t.objectStore('envios'));
+      t.oncomplete = () => ok(q.result);
+      t.onerror = t.onabort = () => no(t.error);
+    });
+  },
+  put(id, file) { return file.size <= KEEP_MAX ? this.run('readwrite', (st) => st.put(file, id)).catch(() => {}) : null; },
+  get(id) { return this.run('readonly', (st) => st.get(id)).catch(() => null); },
+  del(id) { return this.run('readwrite', (st) => st.delete(id)).catch(() => {}); },
+  keys() { return this.run('readonly', (st) => st.getAllKeys()).catch(() => []); },
+};
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function upText(e) {
+  if (e.status === 'wait') return 'Esperando a vez de enviar';
+  if (e.status === 'part') return `Parou em ${Math.floor(e.pct)}%. Escolhe o mesmo arquivo pra continuar daí.`;
+  if (e.offline) return `Sem conexão em ${Math.floor(e.pct)}%. Continuo quando voltar…`;
+  if (e.pct >= 100) return 'Analisando…';
+  return `Enviando… ${Math.floor(e.pct)}%${e.rate ? ` · ${fmtSize(e.rate)}/s · falta ${fmtDur(Math.max(1, (e.size * (1 - e.pct / 100)) / e.rate))}` : ''}`;
+}
+function upPaint(e) {
+  const row = document.querySelector(`.fitem[data-key="${e.key}"]`);
+  if (!row) return;
+  const bar = row.querySelector('.fbar i');
+  if (bar) bar.style.width = `${e.pct}%`;
+  row.querySelector('.job-sub').textContent = upText(e);
+}
+
+// Um pedaço do envio: do ponto `offset` até o fim. Resolve com a resposta; lança { retry } se caiu.
+function sendFrom(e, file, offset) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     e.xhr = x;
-    x.open('POST', '/api/upload');
-    x.setRequestHeader('x-file-name', encodeURIComponent(e.name));
-    if (hint) x.setRequestHeader('x-source-format', hint);
+    x.open('POST', `/api/upload?id=${e.id}&offset=${offset}`);
+    const t0 = Date.now();
     x.upload.onprogress = (ev) => {
-      if (!ev.lengthComputable) return;
-      e.pct = (ev.loaded / ev.total) * 100;
-      const row = document.querySelector(`.fitem[data-key="${e.key}"]`);
-      if (row) {
-        row.querySelector('.fbar i').style.width = `${e.pct}%`;
-        row.querySelector('.job-sub').textContent = e.pct >= 100 ? 'Analisando…' : `Enviando… ${Math.round(e.pct)}%`;
-      }
+      e.offline = false;
+      e.pct = ((offset + ev.loaded) / file.size) * 100;
+      const dt = (Date.now() - t0) / 1000;
+      if (dt > 1) e.rate = ev.loaded / dt;
+      upPaint(e);
     };
     x.onload = () => {
       let j = {};
       try { j = JSON.parse(x.responseText); } catch {}
-      if (x.status >= 200 && x.status < 300) resolve(j);
-      else reject(new Error(j.error || `Erro ${x.status}`));
+      if (x.status === 201) return resolve(j);
+      const again = [200, 400, 409, 429, 502, 503, 504].includes(x.status) && !(x.status === 400 && j.offset === undefined);
+      reject(Object.assign(new Error(j.error || `Erro ${x.status}`), { retry: again }));
     };
-    x.onerror = () => reject(new Error('A conexão caiu no meio do envio.'));
+    x.onerror = () => reject(Object.assign(new Error('A conexão caiu no meio do envio.'), { retry: true }));
     x.onabort = () => reject(new Error('cancelado'));
-    x.send(file);
+    x.send(offset ? file.slice(offset) : file);
   });
 }
 
+async function sendFile(e, file, hint) {
+  if (!e.id) {
+    const r = await api('/api/upload/start', { method: 'POST', body: JSON.stringify({ name: e.name, size: file.size, hint }) });
+    e.id = r.id;
+    if (e.gone) { api(`/api/upload/${e.id}`, { method: 'DELETE' }).catch(() => {}); throw new Error('cancelado'); }
+    kept.put(e.id, file);
+  }
+  let best = -1;
+  for (let miss = 0; ;) {
+    if (e.gone) throw new Error('cancelado');
+    let st;
+    try {
+      st = await api(`/api/upload/${e.id}`);
+    } catch (err) {
+      if (/não existe/.test(err.message) || ++miss > 40) throw err;
+      e.offline = true;
+      upPaint(e);
+      await wait(Math.min(8000, 500 * miss));
+      continue;
+    }
+    if (st.targets) return st; // já estava inteiro
+    if (st.busy) { await wait(700); continue; } // a conexão antiga ainda está fechando
+    if (st.offset > best) { best = st.offset; miss = 0; }
+    try {
+      if (st.offset >= file.size) throw new Error('Esse envio não bateu. Tira ele e manda de novo.');
+      return await sendFrom(e, file, st.offset);
+    } catch (err) {
+      if (!err.retry || ++miss > 40) throw err;
+      e.offline = true;
+      e.rate = 0;
+      upPaint(e);
+      await wait(Math.min(8000, 500 * miss));
+    }
+  }
+}
+
+// Dois envios por vez: mais que isso só divide a mesma internet.
+let sending = 0;
+function pumpUploads() {
+  while (sending < 2) {
+    const e = state.files.find((x) => x.status === 'wait');
+    if (!e) return;
+    sending++;
+    e.status = 'up';
+    upload(e).finally(() => { sending--; pumpUploads(); });
+  }
+}
+async function upload(e) {
+  renderFiles();
+  const f = e.file;
+  try {
+    let send = f;
+    let hint = e.hint || '';
+    if (!e.id && (f.type === 'image/svg+xml' || /\.svg$/i.test(e.name))) {
+      send = await rasterSvg(f);
+      hint = 'svg';
+    }
+    if (send.size > MAX_UP) throw new Error('Grande demais: o máximo é 4 GB.');
+    if (!send.size) throw new Error('Esse arquivo está vazio.');
+    e.info = await sendFile(e, send, hint);
+    e.status = 'ok';
+  } catch (err) {
+    if (err.message !== 'cancelado') { e.status = 'err'; e.error = err.message; }
+  }
+  e.xhr = e.file = null;
+  if (e.id) kept.del(e.id);
+  renderFiles();
+}
+
+const newKey = () => Math.random().toString(36).slice(2);
 function addFiles(list) {
   setMode('files');
+  list = [...list];
+  // Escolheu de novo um arquivo que tinha parado no meio: continua dele.
+  list = list.filter((f) => {
+    const e = state.files.find((x) => x.status === 'part' && x.size === f.size && (x.name === f.name || state.files.filter((y) => y.status === 'part' && y.size === f.size).length === 1));
+    if (!e) return true;
+    Object.assign(e, { file: f, status: 'wait' });
+    return false;
+  });
   const room = MAX_FILES - state.files.length;
-  const arr = [...list].slice(0, Math.max(0, room));
+  const arr = list.slice(0, Math.max(0, room));
   if (list.length > arr.length) alert(`Até ${MAX_FILES} arquivos por vez.`);
-  for (const f of arr) {
-    const e = { key: Math.random().toString(36).slice(2), name: f.name || `colado.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, size: f.size, status: 'up', pct: 0 };
-    state.files.push(e);
-    (async () => {
-      try {
-        let send = f;
-        let hint = '';
-        if (f.type === 'image/svg+xml' || /\.svg$/i.test(e.name)) {
-          send = await rasterSvg(f);
-          hint = 'svg';
-        }
-        if (send.size > MAX_UP) throw new Error('Grande demais: o máximo é 4 GB.');
-        if (!send.size) throw new Error('Esse arquivo está vazio.');
-        e.info = await sendFile(e, send, hint);
-        e.status = 'ok';
-      } catch (err) {
-        if (err.message === 'cancelado') return;
-        e.status = 'err';
-        e.error = err.message;
-      }
-      e.xhr = null;
-      renderFiles();
-    })();
-  }
+  for (const f of arr) state.files.push({ key: newKey(), file: f, name: f.name || `colado.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, size: f.size, status: 'wait', pct: 0 });
+  pumpUploads();
   renderFiles();
+}
+
+// Página recarregada: os arquivos enviados que ainda não foram usados voltam, e o que estava no meio
+// continua (ou pede o arquivo de novo, se ele era grande demais pra guardar aqui).
+async function restoreFiles() {
+  const { uploads } = await api('/api/upload');
+  const ids = new Set(uploads.filter((u) => u.partial).map((u) => u.id));
+  for (const k of await kept.keys()) if (!ids.has(k)) kept.del(k);
+  for (const u of uploads.filter((x) => !x.used).slice(-MAX_FILES)) {
+    if (state.files.some((e) => e.id === u.id || e.info?.id === u.id)) continue;
+    if (!u.partial) { state.files.push({ key: newKey(), id: u.id, name: u.name, size: u.size, status: 'ok', pct: 100, info: u }); continue; }
+    const file = await kept.get(u.id);
+    state.files.push({ key: newKey(), id: u.id, name: u.name, size: u.size, hint: u.hint, file, status: file && file.size === u.size ? 'wait' : 'part', pct: (u.offset / u.size) * 100 });
+  }
+  pumpUploads();
+  if (state.files.length) renderFiles();
 }
 
 // Formatos que servem pra todos os arquivos prontos (na ordem e nos grupos do primeiro).
@@ -2443,14 +2697,16 @@ function renderFiles() {
   $('#dropSub').textContent = list.length ? `ou ${touch ? 'toca' : 'clica'} pra escolher` : `ou ${touch ? 'toca' : 'clica'} pra escolher · até 4 GB cada`;
   $('#fileHint').hidden = list.length > 0;
   $('#fileList').innerHTML = list.map((e) => {
-    const cls = e.status === 'err' ? 'err' : e.status === 'up' ? 'run' : '';
+    const going = ['up', 'wait', 'part'].includes(e.status);
+    const cls = e.status === 'err' ? 'err' : going ? 'run' : '';
     const ico = e.status === 'err' ? 'err' : FILE_ICON[e.info?.kind] || 'file';
-    const sub = e.status === 'up' ? (e.pct >= 100 ? 'Analisando…' : `Enviando… ${Math.round(e.pct)}%`)
+    const sub = going ? esc(upText(e))
       : e.status === 'err' ? esc(e.error) : `${esc(e.info.desc)} · ${fmtSize(e.size)}`;
     return `<div class="fitem" data-key="${e.key}">
       <div class="job-ico ${cls}">${svg(ico)}</div>
       <div class="job-main"><div class="job-name">${esc(e.name)}</div><div class="job-sub${e.status === 'err' ? ' err' : ''}">${sub}</div>
-        ${e.status === 'up' ? `<div class="fbar"><i style="width:${e.pct}%"></i></div>` : ''}</div>
+        ${going ? `<div class="fbar"><i style="width:${e.pct}%"></i></div>` : ''}</div>
+      ${e.status === 'part' ? '<button class="k resume" type="button" data-resume>Escolher</button>' : ''}
       <button class="k icon-btn" type="button" data-rm="${e.key}" aria-label="Tirar ${esc(e.name)}" title="Tirar">${svg('x', 15)}</button>
     </div>`;
   }).join('');
@@ -2460,10 +2716,23 @@ function renderFiles() {
   $('#fileConv').hidden = ready.length === 0;
   if (!ready.length) return;
   requestAnimationFrame(() => moveSegKnob($('#fseg')));
-  const cmp = state.fmode === 'compress';
+  const cmp = state.fmode === 'compress', both = state.fmode === 'both';
+  const uploading = list.some((e) => e.status === 'up' || e.status === 'wait');
   $('#targets').hidden = cmp;
-  $('#cmpBox').hidden = !cmp;
-  if (cmp) return renderCompress(ready, list.some((e) => e.status === 'up'));
+  $('#cmpBox').hidden = !cmp && !both;
+  if (cmp) return renderCompress(ready, uploading);
+  if (both) {
+    // Só formatos que dão pra converter e comprimir na mesma passada.
+    const opts = (ready[0].info.both || []).filter((f) => ready.every((e) => (e.info.both || []).includes(f)));
+    if (!opts.length) {
+      $('#cmpBox').hidden = $('#fileGo').hidden = true;
+      $('#targets').innerHTML = '<p class="note mut" style="margin:0">Converter e comprimir juntos vale pra vídeo, áudio e imagem (um tipo de cada vez). Pra esse arquivo, usa Converter ou Comprimir.</p>';
+      return;
+    }
+    if (!opts.includes(state.bothTo)) state.bothTo = opts[0];
+    $('#targets').innerHTML = `<p class="label mut">Vira</p><div class="chips">${opts.map((f) => `<button class="k" type="button" data-both="${f}" aria-pressed="${f === state.bothTo}">${f.toUpperCase()}</button>`).join('')}</div>`;
+    return renderCompress(ready, uploading);
+  }
   if (!flat.length) {
     $('#targets').innerHTML = '<p class="note mut" style="margin:0">Esses arquivos não têm um formato em comum. Converte um tipo de cada vez.</p>';
     $('#fileGo').hidden = true;
@@ -2481,8 +2750,8 @@ function renderFiles() {
   const cur = flat.find((t) => t.to === state.fileTo);
   const n = ready.length > 1 ? `${ready.length} arquivos ` : '';
   $('#fileGo').hidden = false;
-  $('#fileGo').disabled = list.some((e) => e.status === 'up');
-  $('#fileGo').innerHTML = `${svg('dl', 20, 2.4)}${cur.to === 'unpack' ? `Descompactar ${n}`.trim() : `Converter ${n}pra ${esc(cur.label)}`}`;
+  $('#fileGo').disabled = uploading;
+  $('#fileGo').innerHTML = `${svg('repeat', 20, 2.4)}${cur.to === 'unpack' ? `Descompactar ${n}`.trim() : `Converter ${n}pra ${esc(cur.label)}`}`;
 }
 
 // ---------- comprimir ----------
@@ -2490,7 +2759,7 @@ function renderFiles() {
 // no meio, usa os atalhos (Discord, e-mail…) ou as setinhas. As opções avançadas mudam o codec,
 // a resolução, o áudio etc.
 const MB = 1024 * 1024;
-state.fmode = load('gc-fmode', 'convert') === 'compress' ? 'compress' : 'convert';
+state.fmode = ['compress', 'both'].includes(load('gc-fmode', 'convert')) ? load('gc-fmode', 'convert') : 'convert';
 state.cmp = { mb: load('gc-cmp-mb', 10), o: { vcodec: 'h264', maxHeight: 0, fps: 0, audio: 'auto', speed: 'balanced', image: 'auto', keepMeta: false }, advOpen: false };
 const PRESETS = [[7, '7 MB', ''], [10, '10 MB', 'Discord'], [25, '25 MB', 'e-mail'], [50, '50 MB', 'Discord Nitro Basic'], [100, '100 MB', ''], [500, '500 MB', 'Nitro']];
 const fmtMB = (mb) => (mb >= 100 ? String(Math.round(mb)) : mb >= 10 ? mb.toFixed(1) : mb.toFixed(2)).replace(/\.?0+$/, '').replace('.', ',');
@@ -2510,9 +2779,11 @@ const BPP = { h264: 0.06, h265: 0.04, av1: 0.032, vp9: 0.045 };
 function estimate(e, mb, o) {
   const m = e.info.media || {};
   const target = mb * MB;
+  const to = state.fmode === 'both' ? state.bothTo : '';
+  if (e.size <= target && to) return { ok: true, text: `<strong>${esc(e.name)}</strong> já tem menos que isso: vira ${to.toUpperCase()} e só perde qualidade se precisar.` };
   if (e.size <= target) return { ok: true, text: `<strong>${esc(e.name)}</strong> já cabe: vai do jeito que está, sem perder nada.` };
   if (m.min && target < m.min) return { warn: true, text: `<strong>${esc(e.name)}</strong>: o mínimo que dá é uns <strong>${fmtMB(m.min / MB)} MB</strong>.` };
-  const k = e.info.kind;
+  const k = ['mp3', 'm4a', 'opus'].includes(to) ? 'audio' : e.info.kind;
   if (k === 'video' && m.duration) {
     const total = (target * 8 * 0.96) / m.duration / 1000;
     let a = 0;
@@ -2532,7 +2803,7 @@ function estimate(e, mb, o) {
   }
   if (k === 'audio' && m.duration) {
     const kb = Math.floor((target * 8 * 0.97) / m.duration / 1000);
-    return { warn: kb < 48, text: `Áudio deve sair em <strong>${kb >= 64 ? `MP3 ${Math.min(320, kb)} kbps` : `Opus ${kb} kbps`}</strong>${kb < 48 ? ' · qualidade de voz' : kb < 128 ? ' · qualidade boa' : ' · qualidade ótima'}` };
+    return { warn: kb < 48, text: `Áudio deve sair em <strong>${to ? `${to.toUpperCase()} ${Math.min(to === 'mp3' ? 320 : to === 'm4a' ? 256 : 192, kb)} kbps` : kb >= 64 ? `MP3 ${Math.min(320, kb)} kbps` : `Opus ${kb} kbps`}</strong>${kb < 48 ? ' · qualidade de voz' : kb < 128 ? ' · qualidade boa' : ' · qualidade ótima'}` };
   }
   if (k === 'image') return { text: m.animated ? 'GIF: diminui o tamanho e os quadros até caber.' : 'Imagem: procura a maior qualidade que cabe e só diminui a imagem se precisar.' };
   if (k === 'pdf') return { text: 'PDF: reduz a resolução das imagens de dentro, sem mexer no texto.' };
@@ -2593,7 +2864,7 @@ function renderCompress(ready, uploading) {
   btn.hidden = false;
   btn.disabled = uploading;
   const n = ready.length > 1 ? `${ready.length} arquivos ` : '';
-  btn.innerHTML = `${svg('dl', 20, 2.4)}Comprimir ${n}pra ${fmtMB(c.mb)} MB`;
+  btn.innerHTML = state.fmode === 'both' ? `${svg('again', 20, 2.4)}Virar ${state.bothTo.toUpperCase()} e comprimir ${n}pra ${fmtMB(c.mb)} MB` : `${svg('again', 20, 2.4)}Comprimir ${n}pra ${fmtMB(c.mb)} MB`;
 }
 
 // Posição na rodinha (0..1) <-> MB, em escala logarítmica (dá pra acertar 7 MB num vídeo de 2 GB).
@@ -2733,43 +3004,45 @@ $('#drop').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#fileIn').click(); }
 });
 $('#fileList').addEventListener('click', (e) => {
+  if (e.target.closest('[data-resume]')) return $('#fileIn').click();
   const b = e.target.closest('[data-rm]');
   if (!b) return;
   const i = state.files.findIndex((x) => x.key === b.dataset.rm);
   if (i < 0) return;
   const [f] = state.files.splice(i, 1);
+  f.gone = true;
   f.xhr?.abort();
-  if (f.info?.id) api(`/api/upload/${f.info.id}`, { method: 'DELETE' }).catch(() => {});
+  const id = f.info?.id || f.id;
+  if (id) kept.del(id);
+  if (id) api(`/api/upload/${id}`, { method: 'DELETE' }).catch(() => {});
   renderFiles();
 });
 $('#targets').addEventListener('click', (e) => {
+  const bt = e.target.closest('[data-both]');
+  if (bt) { state.bothTo = bt.dataset.both; store('gc-both', state.bothTo); return renderFiles(); }
   const b = e.target.closest('[data-to]');
   if (!b) return;
   state.fileTo = b.dataset.to;
+  store('gc-to', state.fileTo);
   renderFiles();
 });
 $('#fileGo').addEventListener('click', async () => {
   const btn = $('#fileGo');
   btn.disabled = true;
   const fails = [];
-  const cmp = state.fmode === 'compress';
+  const both = state.fmode === 'both', cmp = both || state.fmode === 'compress';
   for (const e of state.files.filter((x) => x.status === 'ok')) {
     try {
-      const body = cmp ? { upload: e.info.id, to: 'compress', compress: { ...state.cmp.o, mb: state.cmp.mb } } : { upload: e.info.id, to: state.fileTo };
-      const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify(body) });
-      state.jobs.unshift(job);
+      const body = cmp ? { upload: e.info.id, to: 'compress', compress: { ...state.cmp.o, mb: state.cmp.mb, ...(both ? { format: state.bothTo } : {}) } } : { upload: e.info.id, to: state.fileTo };
+      addJob(await api('/api/jobs', { method: 'POST', body: JSON.stringify(body) }));
     } catch (err) {
       fails.push(`${e.name}: ${err.message}`);
       if (/não está mais/.test(err.message)) { e.status = 'err'; e.error = err.message; }
     }
   }
-  saveJobs();
-  renderJobs();
-  poll();
   renderFiles();
   if (fails.length) alert(fails.join('\n'));
-  // No celular a lista de conversões fica embaixo: rola até ela.
-  else if (matchMedia('(max-width: 999px)').matches) document.querySelector('.jobs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  else toQueue();
 });
 
 // Soltar arquivo em qualquer lugar da página (em qualquer aba) leva pro conversor de arquivos.
@@ -2846,8 +3119,19 @@ document.addEventListener('keydown', (e) => {
 // Aceita ?url=... (e o "Compartilhar" do celular quando instalado como app)
 const qs = new URLSearchParams(location.search);
 const shared = cleanUrl(qs.get('url') || qs.get('text') || '');
-setMode(/^https?:\/\//.test(shared) ? 'links' : load('gc-mode', 'links'), { save: false });
+const wanted = { arquivos: 'files', links: 'links' }[qs.get('modo')]; // atalhos do ícone do app e dos widgets
+const doing = { converter: 'convert', comprimir: 'compress', dois: 'both' }[qs.get('fazer')];
+if (doing) state.fmode = doing;
+setMode(/^https?:\/\//.test(shared) ? 'links' : wanted || load('gc-mode', 'links'), { save: false });
+if (wanted) history.replaceState(null, '', '/');
 if (/^https?:\/\//.test(shared)) { $('#url').value = shared; lookup(shared); history.replaceState(null, '', '/'); }
+else {
+  // F5: abre de novo o link que estava na tela (a busca fica guardada no servidor).
+  let last = '';
+  try { last = sessionStorage.getItem('gc-url') || ''; } catch {}
+  if (last) { $('#url').value = last; if (state.mode === 'links') lookup(last); }
+}
+restoreFiles().catch(() => {});
 
 // "Compartilhar" do celular com arquivos: o service worker guardou eles no aparelho; aqui viram
 // envios do conversor, como se tivessem sido soltos na página.

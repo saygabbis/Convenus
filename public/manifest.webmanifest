@@ -37,6 +37,10 @@
       "purpose": "maskable"
     }
   ],
+  "shortcuts": [
+    { "name": "Baixar de um link", "short_name": "Link", "url": "/?modo=links", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Converter ou comprimir arquivo", "short_name": "Arquivo", "url": "/?modo=arquivos", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
   "share_target": {
     "action": "/compartilhar",
     "method": "POST",

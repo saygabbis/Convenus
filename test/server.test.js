@@ -254,6 +254,86 @@ test('conversor de arquivos: envia, converte e baixa; só o mesmo aparelho usa o
   assert.equal(other.status, 404);
 });
 
+test('envio que cai no meio continua de onde parou, só no mesmo aparelho', async () => {
+  const http = require('node:http');
+  const body = Buffer.from(`nome,idade\n${Array.from({ length: 60_000 }, (_, i) => `Pessoa ${i},${i % 90}`).join('\n')}\n`);
+  const up = await (await post('/api/upload/start', { name: 'muita gente.csv', size: body.length })).json();
+  assert.equal(up.offset, 0);
+  // Manda metade e derruba a conexão.
+  const half = Math.floor(body.length / 2);
+  await new Promise((resolve) => {
+    const rq = http.request(`${BASE}/api/upload?id=${up.id}&offset=0`, { method: 'POST', headers: { cookie, 'content-length': String(body.length) } });
+    rq.on('error', () => {});
+    rq.on('close', resolve);
+    rq.write(body.subarray(0, half), () => setTimeout(() => rq.destroy(), 150));
+  });
+  let st;
+  for (let i = 0; i < 30; i++) {
+    st = await (await req(`/api/upload/${up.id}`)).json();
+    if (!st.busy) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(st.partial, true);
+  assert.ok(st.offset > 0 && st.offset <= half, `guardou ${st.offset} de ${half}`);
+  const list = await (await req('/api/upload')).json();
+  assert.ok(list.uploads.some((u) => u.id === up.id && u.partial && !u.used), 'página recarregada enxerga o envio parado');
+  assert.deepEqual((await (await req('/api/upload', { headers: { cookie: 'cv_dev=OutroAparelhoQualquer0000' } })).json()).uploads, []);
+  assert.equal((await req(`/api/upload/${up.id}`, { headers: { cookie: 'cv_dev=OutroAparelhoQualquer0000' } })).status, 404);
+  // Ponto errado: o servidor diz qual é o certo.
+  const wrong = await fetch(`${BASE}/api/upload?id=${up.id}&offset=1`, { method: 'POST', body: body.subarray(1), headers: { cookie } });
+  assert.equal(wrong.status, 409);
+  assert.equal((await wrong.json()).offset, st.offset);
+  // Nem um reinício do servidor perde o que já chegou.
+  await stop();
+  await start();
+  const end = await fetch(`${BASE}/api/upload?id=${up.id}&offset=${st.offset}`, { method: 'POST', body: body.subarray(st.offset), headers: { cookie } });
+  assert.equal(end.status, 201);
+  assert.equal((await end.json()).ext, 'csv');
+  const saved = fs.readFileSync(path.join(DATA, 'downloads', up.id, 'in'));
+  assert.ok(saved.equals(body), 'arquivo chegou igual');
+});
+
+test('link temporário: abre em outro aparelho, aceita pedaços e morre junto com o arquivo', async () => {
+  const other = { cookie: 'cv_dev=OutroAparelhoQualquer0000' };
+  assert.equal((await req(`/api/jobs/${doneId}/link`, { method: 'POST', headers: other })).status, 404, 'só o dono cria o link');
+  const l = await (await req(`/api/jobs/${doneId}/link`, { method: 'POST' })).json();
+  assert.match(l.path, /^\/a\/[\w-]{20,}\//);
+  assert.ok(l.expiresAt > Date.now());
+  const all = await fetch(BASE + l.path);
+  assert.equal(all.status, 200);
+  assert.match(all.headers.get('content-type'), /video\/mp4/);
+  assert.match(all.headers.get('content-disposition'), /^inline/);
+  assert.match(all.headers.get('x-robots-tag'), /noindex/);
+  const text = await all.text();
+  const part = await fetch(BASE + l.path, { headers: { range: 'bytes=2-5' } });
+  assert.equal(part.status, 206);
+  assert.equal(await part.text(), text.slice(2, 6));
+  assert.equal((await fetch(BASE + l.path, { headers: { range: 'bytes=999999-' } })).status, 416);
+  assert.equal((await fetch(`${BASE}/a/${'x'.repeat(24)}/nada.mp4`)).status, 404);
+  await req(`/api/jobs/${doneId}`, { method: 'DELETE' });
+  assert.equal((await fetch(BASE + l.path)).status, 404);
+});
+
+test('converter e comprimir juntos: sai no formato e no tamanho pedidos', async (t) => {
+  const { spawnSync } = require('node:child_process');
+  const clip = path.join(DATA, 'clipe.mkv');
+  const made = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=6', '-f', 'lavfi', '-i', 'anoisesrc=d=6:a=0.2', '-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '12', '-c:a', 'aac', '-shortest', clip]);
+  if (made.error) return t.skip('sem ffmpeg');
+  const body = fs.readFileSync(clip);
+  const up = await (await fetch(`${BASE}/api/upload`, { method: 'POST', body, headers: { cookie, 'x-file-name': 'clipe.mkv' } })).json();
+  assert.ok(up.both.includes('mp4') && up.both.includes('mp3'));
+  const ask = (compress) => post('/api/jobs', { upload: up.id, to: 'compress', compress });
+  assert.equal((await ask({ mb: 1, format: 'exe' })).status, 400);
+  for (const [format, mb] of [['mp4', 1], ['mp3', 0.1]]) {
+    const { id } = await (await ask({ mb, format })).json();
+    const j = await waitJob(id);
+    assert.equal(j.status, 'done', j.error);
+    assert.equal(j.ext, format);
+    assert.ok(j.size <= mb * 1024 * 1024, `${format}: ${j.size}`);
+  }
+  return undefined;
+});
+
 test('envio maior que o limite é recusado pelo tamanho, sem esperar o arquivo chegar', async () => {
   const http = require('node:http');
   const res = await new Promise((resolve, reject) => {

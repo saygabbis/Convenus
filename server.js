@@ -21,6 +21,7 @@ const compressor = require('./lib/compress');
 const gallery = require('./lib/gallery');
 const clipper = require('./lib/clip');
 const vod = require('./lib/vod');
+const ytlive = require('./lib/ytlive');
 
 // Tudo que o servidor cria (downloads, envios, banco) fica só pro dono do processo (tem outro
 // usuário na VPS).
@@ -38,7 +39,11 @@ const DOWNLOAD_DIR = path.resolve(process.env.DOWNLOAD_DIR || path.join(DATA_DIR
 const DB_FILE = path.resolve(process.env.DB_FILE || path.join(DATA_DIR, 'convenus.db'));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const POT_URL = process.env.POT_URL ?? 'http://127.0.0.1:4416';
+// Quantas tarefas ao mesmo tempo, por tipo: baixar da internet, recodificar vídeo (pesa na CPU) e coisa
+// rápida (imagem, PDF, áudio, documento, vídeo que só troca de embalagem). Assim uma foto não espera
+// dois vídeos longos terminarem.
 const MAX_RUNNING = Number(process.env.MAX_RUNNING || 2);
+const LANES = { net: MAX_RUNNING, heavy: MAX_RUNNING, light: Number(process.env.MAX_LIGHT || 2) };
 // Tudo some 1 h depois de pronto: o arquivo e a linha do histórico (sobrevive a reinícios até lá).
 const JOB_TTL_MS = Number(process.env.JOB_TTL_MIN || 60) * 60_000;
 const HISTORY_MS = JOB_TTL_MS;
@@ -101,6 +106,8 @@ const uploadingNow = new Map(); // aparelho -> envios em andamento
 const rawInfo = new Map();
 const queue = [];
 let running = 0;
+const laneRunning = { net: 0, heavy: 0, light: 0 };
+const links = new Map(); // link temporário (token) -> id da tarefa
 let shuttingDown = false;
 
 // Nunca apaga a pasta inteira no start: arquivos prontos sobrevivem a reinícios.
@@ -248,6 +255,7 @@ function friendlyError(stderr) {
   if (/authentication is required|logged-in|login required|log in|requires? login|cookies-from-browser/i.test(s)) return 'Essa plataforma pediu login pra baixar daqui. Dá pra resolver com cookies de uma conta descartável.';
   if (/HTTP Error 403|HTTP Error 429|Blocked|rate.?limit/i.test(s)) return 'A plataforma bloqueou ou limitou a VPS. Tenta de novo daqui a pouco.';
   if (/No video could be found|There is no video|No video formats found/i.test(s)) return 'Esse post não tem vídeo.';
+  if (/skd:\/\/|has.?drm|DRM protected/i.test(s)) return 'Esse vídeo tem proteção contra cópia (DRM): não dá pra baixar.';
   if (/Unsupported URL/i.test(s)) return 'Esse link não é suportado.';
   if (/Private video/i.test(s)) return 'Esse vídeo é privado.';
   if (/age|inappropriate/i.test(s) && /sign in/i.test(s)) return 'Esse vídeo tem restrição de idade e precisa de login.';
@@ -436,6 +444,8 @@ async function ytdlpItems(url) {
       width: e.width || 0,
       height: e.height || 0,
       isLive: Boolean(e.is_live) && !growing,
+      // Live do YouTube: dá pra baixar o que já passou (lib/ytlive.js). Começo dela, em ms.
+      ...(e.is_live && isYouTube(url) ? { ytLive: true, liveStart: (e.release_timestamp || e.timestamp || 0) * 1000 } : {}),
       subs: subsList(e),
     };
   });
@@ -806,6 +816,8 @@ function jobArgs(job) {
   return args;
 }
 
+const LIVE_ELSEWHERE = 'Live em andamento só dá pra baixar do YouTube ou pelo VOD da Twitch. Nesse site, espera ela acabar.';
+
 // ---------- fila de jobs ----------
 
 const ACTIVE = new Set(['queued', 'running']);
@@ -828,12 +840,17 @@ function publicJob(job) {
     createdAt: job.createdAt,
     finishedAt: job.finishedAt || 0,
     expiresAt: job.status === 'done' ? expiryOf(job) : 0,
+    startedAt: job.startedAt || 0,
+    ext: job.file && job.status === 'done' ? path.extname(job.file).slice(1).toLowerCase() : '',
+    ...(job.opts?.note ? { note: job.opts.note } : {}),
+    ...(job.status === 'queued' ? { ahead: aheadOf(job) } : {}),
+    ...(job.mode === 'ytlive' ? { live: true, liveLast: job.opts?.liveLast || 0 } : {}),
     ...(job.opts?.clip ? { clip: { start: job.opts.clip.start, end: job.opts.clip.end, crop: Boolean(job.opts.clip.crop) } } : {}),
-    // Conversão de arquivo: de que formato veio e se o resultado é imagem (botão de copiar).
+    // Resultado que dá pra copiar como imagem no navegador.
+    image: Boolean(job.file) && convert.IMAGE_OUT.has(path.extname(job.file).slice(1).toLowerCase()),
     ...(job.mode === 'file' ? {
       from: job.opts?.src?.from || job.opts?.src?.ext || '',
-      image: Boolean(job.file) && convert.IMAGE_OUT.has(path.extname(job.file).slice(1).toLowerCase()),
-      ...(job.kind === 'compress' ? { target: job.opts?.compress?.mb || 0, note: job.opts?.note || '', missed: Boolean(job.opts?.missed), ext: job.file ? path.extname(job.file).slice(1).toLowerCase() : '' } : {}),
+      ...(job.kind === 'compress' ? { target: job.opts?.compress?.mb || 0, format: job.opts?.compress?.format || '', missed: Boolean(job.opts?.missed) } : {}),
     } : {}),
   };
 }
@@ -853,11 +870,22 @@ function persist(job, { progress = false } = {}) {
   }
 }
 
+function laneOf(job) {
+  if (job.mode !== 'file') return 'net';
+  return convert.isLight(job.opts?.src || {}, job.kind, job.opts?.compress) ? 'light' : 'heavy';
+}
+const aheadOf = (job) => {
+  const i = queue.indexOf(job);
+  return i < 0 ? 0 : queue.slice(0, i).filter((j) => j.lane === job.lane).length;
+};
+
 function pump() {
   if (shuttingDown) return;
-  while (running < MAX_RUNNING && queue.length) {
-    const job = queue.shift();
-    if (job.status !== 'queued') continue;
+  for (let i = 0; i < queue.length;) {
+    const job = queue[i];
+    if (job.status !== 'queued') { queue.splice(i, 1); continue; }
+    if (laneRunning[job.lane] >= LANES[job.lane]) { i++; continue; }
+    queue.splice(i, 1);
     startJob(job).catch((e) => {
       console.error(`[job ${job.id}] erro inesperado: ${redact(e.stack || e.message)}`);
       finishJob(job, { code: 1, stderr: '' });
@@ -875,13 +903,14 @@ function releaseYt(job) {
 function finishJob(job, r) {
   if (job.finished) return;
   // Recorte do quadro / GIF: depois do download, mais uma passada no ffmpeg (a vaga continua ocupada).
-  if (r.code === 0 && !job.posted && job.status !== 'canceled' && !shuttingDown && job.mode !== 'direct' && job.mode !== 'vod' && job.mode !== 'file'
+  if (r.code === 0 && !job.posted && job.status !== 'canceled' && !shuttingDown && !['direct', 'vod', 'file', 'media', 'ytlive'].includes(job.mode)
     && clipper.needsPost(job.opts?.clip, job.kind) && job.file && inside(job.file, job.dir) && fs.existsSync(job.file)) {
     job.posted = true;
     return postProcess(job);
   }
   job.finished = true;
   running = Math.max(0, running - 1);
+  laneRunning[job.lane] = Math.max(0, laneRunning[job.lane] - 1);
   job.proc = null;
   job.stop = null;
   releaseYt(job);
@@ -1014,6 +1043,99 @@ async function startVodJob(job) {
   }
 }
 
+// Arquivo que já está pronto no site de origem (vídeo do X/Instagram/TikTok, foto): baixa pro servidor
+// e entra na fila como qualquer outro, então sobrevive a um F5 e dá pra copiar ou comprimir.
+async function startMediaJob(job) {
+  job.phase = job.kind === 'img' ? 'Baixando a foto' : 'Baixando o vídeo';
+  persist(job);
+  const ac = new AbortController();
+  job.stop = () => ac.abort();
+  const timer = setTimeout(() => ac.abort(), JOB_TIMEOUT_MS);
+  try {
+    const { r, type, len } = await fetchMedia(new URL(job.url), ac.signal);
+    const file = path.join(job.dir, `${safeName(job.title)}.${MEDIA_EXT[type] || type.split('/')[1].replace(/\W/g, '') || 'bin'}`);
+    let got = 0;
+    const count = new Transform({
+      transform(c, _e, cb) {
+        got += c.length;
+        if (len) job.percent = Math.min(99, (got / len) * 100);
+        persist(job, { progress: true });
+        cb(got > MEDIA_MAX_BYTES ? new Error('grande demais') : null, c);
+      },
+    });
+    await pipeline(Readable.fromWeb(r.body), count, fs.createWriteStream(file, { mode: 0o600 }));
+    if (len && got !== len) throw new Error('incompleto');
+    job.file = file;
+    finishJob(job, { code: 0, stderr: '' });
+  } catch (e) {
+    finishJob(job, { code: 1, stderr: e.message === 'grande demais' ? 'ERROR: Arquivo grande demais.' : 'ERROR: Não consegui baixar esse arquivo. Busca o link de novo.' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Live do YouTube em andamento: do começo (ou dos últimos minutos) até agora (lib/ytlive.js).
+async function startYtLiveJob(job) {
+  const stopped = () => job.status === 'canceled' || shuttingDown;
+  const live = new Set(); // programas rodando agora (são vários curl ao mesmo tempo)
+  const exec = (cmd, args, opts) => {
+    const h = proc.run(cmd, args, { timeoutMs: 20 * 60_000, maxStdout: 1024 * 1024, ...opts });
+    live.add(h);
+    job.stop = () => { for (const x of live) x.stop(); };
+    return h.done.finally(() => live.delete(h));
+  };
+  let proxied = false;
+  try {
+    job.phase = 'Lendo a live';
+    persist(job);
+    const got = await ytlive.download({
+      dir: job.dir, kind: job.kind, quality: job.quality, last: job.opts?.liveLast || 0, exec, stopped,
+      extract: async (fromStart) => {
+        const raw = await withYt(job.url, () => {
+          const args = baseArgs(job.url);
+          proxied = args.includes('--proxy');
+          return runCapture([...args, ...(fromStart ? ['--live-from-start'] : []), '-J', '--', job.url]);
+        });
+        return JSON.parse(raw);
+      },
+      proxy: () => (proxied ? PROXY : ''),
+      freeBytes: () => disk(DOWNLOAD_DIR).freeBytes - MIN_FREE_BYTES,
+      onPhase: (p) => { job.phase = p; persist(job); },
+      onProgress: (f) => {
+        job.percent = f * 95;
+        const t = (Date.now() - job.startedAt) / 1000;
+        const left = f > 0.03 && f < 1 ? t * (1 - f) / f : 0;
+        job.eta = left >= 1 ? fmtEta(left) : '';
+        persist(job, { progress: true });
+      },
+    });
+    if (stopped()) return finishJob(job, { code: 1, stderr: '' });
+    if (got.ended) {
+      // Acabou nesse meio-tempo: vira um vídeo comum.
+      job.mode = 'native';
+      job.phase = 'A live acabou: baixando o vídeo';
+      await ytAcquire();
+      job.ytLocked = true;
+      if (stopped()) return finishJob(job, { code: 1, stderr: '' });
+      return runYtdlpJob(job);
+    }
+    job.phase = job.kind === 'mp4' ? 'Juntando vídeo e áudio' : `Convertendo pra ${job.kind.toUpperCase()}`;
+    job.eta = '';
+    job.duration = got.len;
+    persist(job);
+    const out = path.join(job.dir, `${safeName(job.title)}.${job.kind}`);
+    const r = await exec('ffmpeg', ytlive.muxArgs({ inputs: got.inputs, kind: job.kind, quality: job.quality, title: job.title, out }), { timeoutMs: JOB_TIMEOUT_MS, idleMs: JOB_IDLE_MS, onStdout: ffProgress(job, got.len, 95) });
+    for (const x of got.inputs) fs.rmSync(x.file, { force: true });
+    if (r.code === 0) {
+      job.file = out;
+      if (got.note) job.opts = { ...job.opts, note: got.note };
+    }
+    finishJob(job, r);
+  } catch (e) {
+    finishJob(job, { code: 1, stderr: `ERROR: ${e.message}` });
+  }
+}
+
 // Arquivo enviado: converte com o programa certo (lib/convert.js).
 function startFileJob(job) {
   const id = job.opts?.upload;
@@ -1039,6 +1161,7 @@ function startFileJob(job) {
 
 async function startJob(job) {
   running++;
+  laneRunning[job.lane]++;
   job.finished = false;
   job.status = 'running';
   job.phase = 'Baixando';
@@ -1049,6 +1172,8 @@ async function startJob(job) {
   if (job.mode === 'direct') return startDirectJob(job);
   if (job.mode === 'vod') return startVodJob(job);
   if (job.mode === 'file') return startFileJob(job);
+  if (job.mode === 'media') return startMediaJob(job);
+  if (job.mode === 'ytlive') return startYtLiveJob(job);
   // Tem a busca guardada: baixa direto dela, sem esperar a vez no YouTube.
   if (job.preload) {
     const file = path.join(job.dir, '.busca.info.json');
@@ -1212,6 +1337,7 @@ function createJob({ mode = 'native', url, index = null, named = false, duration
     status: 'queued', phase: 'Na fila', percent: 0, lastPct: 0, speed: '', eta: '',
     error: null, file: null, size: 0, attempts: 0, createdAt: Date.now(), startedAt: 0, finishedAt: 0, proc: null,
   };
+  job.lane = laneOf(job);
   jobs.set(id, job);
   persist(job);
   queue.push(job);
@@ -1237,6 +1363,7 @@ function cancelJob(job) {
 // "Limpar" no site: tarefa terminada some de vez (arquivo e histórico), sem esperar a 1 h.
 function forgetJob(job) {
   fs.rmSync(path.join(DOWNLOAD_DIR, job.id), { recursive: true, force: true });
+  if (job.opts?.link) links.delete(job.opts.link);
   jobs.delete(job.id);
   store.delete(job.id);
 }
@@ -1253,6 +1380,8 @@ function recoverJobs() {
       persist(job);
       continue;
     }
+    job.lane = laneOf(job);
+    if (job.opts?.link) links.set(job.opts.link, job.id);
     if (ACTIVE.has(job.status)) {
       if (job.attempts >= MAX_ATTEMPTS) {
         job.status = 'error';
@@ -1294,6 +1423,8 @@ function capPile(now = Date.now()) {
   for (const job of done) job.expiresAt = Math.min(expiryOf(job), now + SHORT_TTL_MS);
 }
 
+const uploadBusy = (id) => [...jobs.values()].some((j) => j.opts?.upload === id && ACTIVE.has(j.status));
+
 // Limpeza seletiva: só o que passou do prazo, nunca tarefa ativa.
 function cleanup(now = Date.now()) {
   capPile(now);
@@ -1305,12 +1436,15 @@ function cleanup(now = Date.now()) {
       job.phase = 'Expirou';
       persist(job);
     }
+    if (job.opts?.link) links.delete(job.opts.link);
     jobs.delete(id);
   }
   // Pastas órfãs (de versões antigas ou tarefas apagadas do banco) mais velhas que o prazo.
   for (const name of fs.readdirSync(DOWNLOAD_DIR)) {
     const job = jobs.get(name);
-    if (job && ACTIVE.has(job.status)) continue;
+    if ((job && ACTIVE.has(job.status)) || receiving.has(name)) continue;
+    // Envio usado por uma tarefa que ainda está na fila: não some antes dela.
+    if (UPLOAD_ID_RE.test(name) && uploadBusy(name)) continue;
     const dir = path.join(DOWNLOAD_DIR, name);
     try {
       if (!job && now - fs.statSync(dir).mtimeMs > JOB_TTL_MS) fs.rmSync(dir, { recursive: true, force: true });
@@ -1319,7 +1453,7 @@ function cleanup(now = Date.now()) {
   store.prune(now - HISTORY_MS);
   for (const [key, hit] of infoCache) if (now - hit.at > INFO_TTL_MS) infoCache.delete(key);
   for (const [key, hit] of rawInfo) if (now - hit.at > INFO_TTL_MS) rawInfo.delete(key);
-  for (const [id, u] of uploads) if (now - u.at > JOB_TTL_MS) uploads.delete(id);
+  for (const [id, u] of uploads) if (!receiving.has(id) && now - u.at > JOB_TTL_MS) uploads.delete(id);
 }
 
 setInterval(() => {
@@ -1469,20 +1603,51 @@ function serveStatic(req, res, pathname, { page = null } = {}) {
   fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
-function serveFile(req, res, job) {
+// Tipo do arquivo pronto. Fora desta lista (html, svg…) vai como binário: nunca abre como página do site.
+const FILE_TYPES = {
+  mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac', aiff: 'audio/aiff',
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp',
+  pdf: 'application/pdf', zip: 'application/zip', txt: 'text/plain; charset=utf-8', srt: 'text/plain; charset=utf-8', vtt: 'text/plain; charset=utf-8',
+  csv: 'text/plain; charset=utf-8', tsv: 'text/plain; charset=utf-8', json: 'text/plain; charset=utf-8', yaml: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8',
+};
+
+// Entrega com Range: o celular retoma o download que caiu e o link copiado toca o vídeo direto.
+function serveFile(req, res, job, { inline = false } = {}) {
   if (!inside(job.file, path.join(DOWNLOAD_DIR, job.id))) return sendJson(res, 404, { error: 'Arquivo não está pronto.' });
-  const stat = fs.statSync(job.file);
+  const { size } = fs.statSync(job.file);
   const name = path.basename(job.file);
   const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
-  res.writeHead(200, {
-    'content-type': 'application/octet-stream',
-    'content-length': stat.size,
-    'content-disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+  const type = FILE_TYPES[path.extname(name).slice(1).toLowerCase()];
+  const head = {
+    'content-type': type || 'application/octet-stream',
+    'content-disposition': `${inline && type && !/pdf|zip/.test(type) ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
     'cache-control': 'no-store',
+    'accept-ranges': 'bytes',
     ...SECURITY_HEADERS,
-  });
-  if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(job.file).on('error', () => res.destroy()).pipe(res);
+    ...(inline ? { 'x-robots-tag': 'noindex', 'content-security-policy': "default-src 'none'; media-src 'self'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox" } : {}),
+  };
+  let start = 0;
+  let end = size - 1;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) {
+    if (m[1]) {
+      start = Number(m[1]);
+      if (m[2]) end = Math.min(end, Number(m[2]));
+    } else start = Math.max(0, size - Number(m[2]));
+    if (start > end || start >= size) {
+      res.writeHead(416, { ...head, 'content-range': `bytes */${size}` });
+      return res.end();
+    }
+    head['content-range'] = `bytes ${start}-${end}/${size}`;
+  }
+  head['content-length'] = Math.max(0, end - start + 1);
+  res.writeHead(head['content-range'] ? 206 : 200, head);
+  if (req.method === 'HEAD' || !size) return res.end();
+  // Blocos de 1 MB; quem fecha a aba no meio solta o arquivo na hora.
+  const src = fs.createReadStream(job.file, { start, end, highWaterMark: 1024 * 1024 });
+  res.on('close', () => src.destroy());
+  src.on('error', () => res.destroy()).pipe(res);
 }
 
 function safeName(s) {
@@ -1494,6 +1659,22 @@ const MEDIA_EXT = {
   'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a',
 };
 
+const mediaAllowed = (u) => u.protocol === 'https:' && !u.username && !u.password && (!u.port || u.port === '443') && hostIn(u.hostname.toLowerCase(), MEDIA_HOSTS);
+
+// Abre um arquivo de um CDN permitido (e só imagem, vídeo ou áudio). Lança se não der.
+async function fetchMedia(u, signal) {
+  if (!mediaAllowed(u)) throw new Error('host');
+  // CDNs de arte: navegador comum, e o Referer que alguns exigem (o Pixiv recusa sem).
+  const host = u.hostname.toLowerCase();
+  const referer = gallery.refererFor(host);
+  const r = await fetch(u, { signal, redirect: 'manual', headers: { 'user-agent': hostIn(host, gallery.MEDIA_HOSTS) ? gallery.BROWSER_UA : 'Convenus/1.0', ...(referer ? { referer } : {}) } });
+  const type = (r.headers.get('content-type') || '').split(';')[0].trim();
+  const len = r.headers.get('content-encoding') ? 0 : Number(r.headers.get('content-length') || 0);
+  if (!r.ok || !/^(image|video|audio)\//.test(type) || !r.body) throw new Error('recusado');
+  if (len > MEDIA_MAX_BYTES) throw new Error('grande demais');
+  return { r, type, len };
+}
+
 // Repassa (em streaming) uma imagem ou vídeo direto de um CDN permitido, já com nome de arquivo.
 async function serveMedia(req, res, params) {
   let u;
@@ -1502,18 +1683,17 @@ async function serveMedia(req, res, params) {
   } catch {
     return sendJson(res, 400, { error: 'Link inválido.' });
   }
-  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443') || !hostIn(u.hostname.toLowerCase(), MEDIA_HOSTS)) return sendJson(res, 400, { error: 'Host não permitido.' });
+  if (!mediaAllowed(u)) return sendJson(res, 400, { error: 'Host não permitido.' });
 
   const ac = new AbortController();
   req.on('close', () => ac.abort());
-  // CDNs de arte: navegador comum, e o Referer que alguns exigem (o Pixiv recusa sem).
-  const art = hostIn(u.hostname.toLowerCase(), gallery.MEDIA_HOSTS);
-  const referer = gallery.refererFor(u.hostname.toLowerCase());
-  const r = await fetch(u, { signal: ac.signal, redirect: 'manual', headers: { 'user-agent': art ? gallery.BROWSER_UA : 'Convenus/1.0', ...(referer ? { referer } : {}) } }).catch(() => null);
-  const type = (r?.headers.get('content-type') || '').split(';')[0].trim();
-  const len = Number(r?.headers.get('content-length') || 0);
-  if (!r || !r.ok || !/^(image|video|audio)\//.test(type) || !r.body) return sendJson(res, 502, { error: 'Não consegui baixar esse arquivo.' });
-  if (len > MEDIA_MAX_BYTES) return sendJson(res, 502, { error: 'Arquivo grande demais.' });
+  let media;
+  try {
+    media = await fetchMedia(u, ac.signal);
+  } catch (e) {
+    return sendJson(res, 502, { error: e.message === 'grande demais' ? 'Arquivo grande demais.' : 'Não consegui baixar esse arquivo.' });
+  }
+  const { r, type, len } = media;
 
   const name = `${safeName(params.get('name'))}.${MEDIA_EXT[type] || type.split('/')[1].replace(/\W/g, '') || 'bin'}`;
   const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
@@ -1603,7 +1783,7 @@ function cleanFileName(raw) {
 
 const uploadView = (m) => ({
   id: m.id, name: m.name, size: m.size, kind: m.src.from === 'svg' ? 'image' : m.src.kind, ext: m.src.from || m.src.ext,
-  desc: convert.describe(m.src), targets: convert.targets(m.src),
+  desc: convert.describe(m.src), targets: convert.targets(m.src), both: compressor.formats(m.src),
   // Pra rodinha de compressão estimar o resultado (resolução, bitrate) e o mínimo possível.
   media: {
     duration: m.src.duration || 0, width: m.src.width || 0, height: m.src.height || 0, hasAudio: Boolean(m.src.hasAudio),
@@ -1611,74 +1791,143 @@ const uploadView = (m) => ({
   },
 });
 
-function uploadOf(id, device) {
+const receiving = new Set(); // envios recebendo bytes agora
+const uploadDir = (id) => path.join(DOWNLOAD_DIR, id);
+const uploadSize = (id) => { try { return fs.statSync(path.join(uploadDir(id), 'in')).size; } catch { return 0; } };
+
+function saveUpload(meta) {
+  fs.writeFileSync(path.join(uploadDir(meta.id), 'meta.json'), JSON.stringify(meta), { mode: 0o600 });
+  uploads.set(meta.id, meta);
+}
+
+// Envio deste aparelho, dentro do prazo. partial: aceita também o que ainda não chegou inteiro.
+function uploadOf(id, device, { partial = false } = {}) {
   if (!UPLOAD_ID_RE.test(String(id || ''))) return null;
   let m = uploads.get(id);
   if (!m) {
     try {
-      m = JSON.parse(fs.readFileSync(path.join(DOWNLOAD_DIR, id, 'meta.json'), 'utf8'));
+      m = JSON.parse(fs.readFileSync(path.join(uploadDir(id), 'meta.json'), 'utf8'));
     } catch {
       return null;
     }
     if (m.id !== id) return null;
     uploads.set(id, m);
   }
-  if (!device || m.device !== device || Date.now() - m.at > JOB_TTL_MS || !fs.existsSync(path.join(DOWNLOAD_DIR, id, 'in'))) return null;
-  return m;
+  if (!device || m.device !== device || (Date.now() - m.at > JOB_TTL_MS && !receiving.has(id)) || !fs.existsSync(path.join(uploadDir(id), 'in'))) return null;
+  return m.src || partial ? m : null;
 }
 
-// Recebe o arquivo em streaming direto pro disco (nunca inteiro na memória), com limite de tamanho.
-async function receiveUpload(req, res, device) {
-  const bail = (status, error) => {
-    sendJson(res, status, { error }, { connection: 'close' });
+// Tudo que este aparelho enviou e ainda está no prazo (a página volta com eles depois de um F5).
+function uploadsOf(device) {
+  const out = [];
+  for (const name of fs.readdirSync(DOWNLOAD_DIR)) {
+    const m = UPLOAD_ID_RE.test(name) && uploadOf(name, device, { partial: true });
+    if (!m) continue;
+    const used = [...jobs.values()].some((j) => j.opts?.upload === m.id);
+    out.push({ at: m.at, used, ...(m.src ? uploadView(m) : { id: m.id, name: m.name, size: m.size, hint: m.hint || '', partial: true, offset: uploadSize(m.id) }) });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+// Envio em duas etapas, pra poder continuar de onde parou:
+//   POST /api/upload/start { name, size, hint }   -> { id, offset: 0 }
+//   POST /api/upload?id=…&offset=N  (o resto do arquivo) -> os dados do arquivo quando chega inteiro
+// Se a conexão cai, o que já chegou fica guardado; GET /api/upload/<id> diz quantos bytes tem.
+function startUpload(body, device) {
+  const fail = (status, error) => ({ status, body: { error } });
+  if (shuttingDown) return fail(503, 'O servidor está reiniciando. Tenta de novo em alguns segundos.');
+  const size = Number(body.size);
+  if (!Number.isSafeInteger(size) || size <= 0) return fail(411, 'Não consegui ler o tamanho do arquivo. Tenta de novo.');
+  if (size > UPLOAD_MAX) return fail(413, `Arquivo grande demais: o máximo é ${UPLOAD_MAX >= 1024 ** 3 ? `${+(UPLOAD_MAX / 1024 ** 3).toFixed(1)} GB`.replace('.', ',') : `${Math.round(UPLOAD_MAX / 1024 ** 2)} MB`}.`);
+  if (disk(DOWNLOAD_DIR).freeBytes < MIN_FREE_BYTES + size * 3) return fail(507, 'O servidor está sem espaço agora. Tenta mais tarde.');
+  let recent = 0;
+  for (const u of uploads.values()) if (u.device === device && Date.now() - u.at < JOB_TTL_MS) recent++;
+  if (recent >= 80) return fail(429, 'Muitos arquivos nessa última hora. Espera um pouco.');
+  const id = `u${crypto.randomBytes(8).toString('hex')}`;
+  fs.mkdirSync(uploadDir(id), { mode: 0o700 });
+  fs.writeFileSync(path.join(uploadDir(id), 'in'), '', { mode: 0o600 });
+  const meta = { id, device, name: cleanFileName(body.name), size, at: Date.now(), hint: body.hint === 'svg' ? 'svg' : '' };
+  saveUpload(meta);
+  return { status: 201, body: { id, offset: 0 }, meta };
+}
+
+// Recebe os bytes em streaming direto pro disco (nunca inteiro na memória), a partir de `offset`.
+async function receiveUpload(req, res, device, params) {
+  const bail = (status, error, extra = {}) => {
+    sendJson(res, status, { error, ...extra }, { connection: 'close' });
     req.resume();
   };
   if (shuttingDown) return bail(503, 'O servidor está reiniciando. Tenta de novo em alguns segundos.');
   const len = Number(req.headers['content-length']);
   if (!Number.isSafeInteger(len) || len <= 0) return bail(411, 'Não consegui ler o tamanho do arquivo. Tenta de novo.');
-  if (len > UPLOAD_MAX) return bail(413, `Arquivo grande demais: o máximo é ${UPLOAD_MAX >= 1024 ** 3 ? `${+(UPLOAD_MAX / 1024 ** 3).toFixed(1)} GB`.replace('.', ',') : `${Math.round(UPLOAD_MAX / 1024 ** 2)} MB`}.`);
-  if (disk(DOWNLOAD_DIR).freeBytes < MIN_FREE_BYTES + len * 3) return bail(507, 'O servidor está sem espaço agora. Tenta mais tarde.');
   if ((uploadingNow.get(device) || 0) >= 3) return bail(429, 'Espera os envios que já estão indo terminarem.');
-  let recent = 0;
-  for (const u of uploads.values()) if (u.device === device && Date.now() - u.at < JOB_TTL_MS) recent++;
-  if (recent >= 80) return bail(429, 'Muitos arquivos nessa última hora. Espera um pouco.');
 
-  const name = cleanFileName(req.headers['x-file-name']);
-  const id = `u${crypto.randomBytes(8).toString('hex')}`;
-  const dir = path.join(DOWNLOAD_DIR, id);
-  const file = path.join(dir, 'in');
-  fs.mkdirSync(dir, { mode: 0o700 });
+  let meta;
+  const resumable = params.has('id');
+  if (resumable) {
+    meta = uploadOf(params.get('id'), device, { partial: true });
+    if (!meta || meta.src) return bail(404, 'Esse envio não existe mais. Começa de novo.');
+    if (receiving.has(meta.id)) return bail(409, 'Esse envio já está indo.');
+  } else {
+    // Jeito antigo (uma etapa só): página aberta antes da atualização.
+    let name = String(req.headers['x-file-name'] || '');
+    try { name = decodeURIComponent(name); } catch { /* sem codificação */ }
+    const s = startUpload({ name, size: len, hint: req.headers['x-source-format'] }, device);
+    if (!s.meta) return bail(s.status, s.body.error);
+    meta = s.meta;
+  }
+  const file = path.join(uploadDir(meta.id), 'in');
+  const have = uploadSize(meta.id);
+  const offset = resumable ? Number(params.get('offset')) : 0;
+  if (offset !== have) return bail(409, 'O envio parou em outro ponto.', { offset: have });
+  if (offset + len > meta.size) return bail(400, 'Veio mais do que o tamanho do arquivo.');
+
+  receiving.add(meta.id);
   uploadingNow.set(device, (uploadingNow.get(device) || 0) + 1);
-  let got = 0;
+  let ok = true;
   try {
+    let got = 0;
     const count = new Transform({
+      highWaterMark: 1024 * 1024,
       transform(c, _e, cb) {
         got += c.length;
         cb(got > len ? new Error('maior que o anunciado') : null, c);
       },
     });
-    await pipeline(req, count, fs.createWriteStream(file, { mode: 0o600, flags: 'wx' }));
-    if (got !== len) throw new Error('incompleto');
+    await pipeline(req, count, fs.createWriteStream(file, { mode: 0o600, flags: 'a', highWaterMark: 1024 * 1024 }));
   } catch {
-    fs.rmSync(dir, { recursive: true, force: true });
-    if (!res.headersSent && !res.destroyed) bail(400, 'O envio foi interrompido. Tenta de novo.');
-    return undefined;
+    ok = false; // caiu no meio: o que chegou fica guardado pra continuar
   } finally {
+    receiving.delete(meta.id);
     const n = (uploadingNow.get(device) || 1) - 1;
     if (n > 0) uploadingNow.set(device, n);
     else uploadingNow.delete(device);
   }
-
-  let src;
+  const now = uploadSize(meta.id);
+  // Tirado da lista enquanto chegava.
+  if (!uploads.has(meta.id)) {
+    fs.rmSync(uploadDir(meta.id), { recursive: true, force: true });
+    if (!res.destroyed && !res.headersSent) bail(404, 'Envio cancelado.');
+    return undefined;
+  }
+  meta.at = Date.now();
+  if (!ok || now < meta.size) {
+    if (resumable) saveUpload(meta);
+    else {
+      uploads.delete(meta.id);
+      fs.rmSync(uploadDir(meta.id), { recursive: true, force: true });
+    }
+    if (res.destroyed || res.headersSent) return undefined;
+    return ok && resumable ? sendJson(res, 200, { id: meta.id, partial: true, offset: now }) : bail(400, 'O envio foi interrompido. Tenta de novo.', { offset: now });
+  }
   try {
-    src = await convert.detect(file, name, { hint: req.headers['x-source-format'] === 'svg' ? 'svg' : '' });
+    meta.src = await convert.detect(file, meta.name, { hint: meta.hint });
   } catch {
-    fs.rmSync(dir, { recursive: true, force: true });
+    uploads.delete(meta.id);
+    fs.rmSync(uploadDir(meta.id), { recursive: true, force: true });
     return sendJson(res, 400, { error: 'Não consegui ler esse arquivo.' });
   }
-  const meta = { id, device, name, size: got, at: Date.now(), src };
-  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta), { mode: 0o600 });
-  uploads.set(id, meta);
+  saveUpload(meta);
   return sendJson(res, 201, uploadView(meta));
 }
 
@@ -1795,7 +2044,7 @@ async function handle(req, res) {
     if (tooMany(req, res, 'api', 1200, 60_000)) return undefined;
     if (pathname === '/api/info' && tooMany(req, res, 'info', 40, 60_000)) return undefined;
     if (pathname === '/api/jobs' && req.method === 'POST' && tooMany(req, res, 'jobs', 240, 60_000)) return undefined;
-    if (pathname === '/api/upload' && req.method === 'POST' && tooMany(req, res, 'upload', 60, 10 * 60_000)) return undefined;
+    if (pathname.startsWith('/api/upload') && req.method === 'POST' && tooMany(req, res, 'upload', 300, 10 * 60_000)) return undefined;
     if ((pathname === '/api/media' || pathname === '/api/image') && tooMany(req, res, 'media', 300, 60_000)) return undefined;
     if (pathname === '/api/preview' && tooMany(req, res, 'preview', 900, 60_000)) return undefined;
   }
@@ -1858,7 +2107,7 @@ async function handle(req, res) {
         full.catch(() => {});
         info = await Promise.race([full, quickYt(url, quickId).catch(() => null).then((q) => q || full)]);
       } else info = await getInfo(url, page, mix);
-      if (info.items?.some((it) => it.isLive)) return sendJson(res, 400, { error: 'Lives ao vivo não dá pra converter.' });
+      if (info.items?.some((it) => it.isLive && !it.ytLive)) return sendJson(res, 400, { error: LIVE_ELSEWHERE });
       return sendJson(res, 200, info);
     } catch (e) {
       return sendJson(res, 502, { error: e.message });
@@ -1874,12 +2123,22 @@ async function handle(req, res) {
     return sendJson(res, 200, { jobs: list });
   }
 
-  if (pathname === '/api/upload' && req.method === 'POST') return receiveUpload(req, res, device);
+  if (pathname === '/api/upload' && req.method === 'POST') return receiveUpload(req, res, device, searchParams);
+  if (pathname === '/api/upload' && req.method === 'GET') return sendJson(res, 200, { uploads: uploadsOf(device) });
+  if (pathname === '/api/upload/start' && req.method === 'POST') {
+    const s = startUpload(await readJson(req).catch(() => ({})), device);
+    return sendJson(res, s.status, s.body);
+  }
   const up = pathname.match(/^\/api\/upload\/(u[0-9a-f]{16})$/);
+  if (up && req.method === 'GET') {
+    const meta = uploadOf(up[1], device, { partial: true });
+    if (!meta) return sendJson(res, 404, { error: 'Esse envio não existe mais.' });
+    return sendJson(res, 200, meta.src ? uploadView(meta) : { id: meta.id, partial: true, busy: receiving.has(meta.id), offset: uploadSize(meta.id) });
+  }
   if (up && req.method === 'DELETE') {
-    const meta = uploadOf(up[1], device);
+    const meta = uploadOf(up[1], device, { partial: true });
     // Só apaga o original enviado; conversões já feitas dele continuam na lista.
-    if (meta && ![...jobs.values()].some((j) => j.opts?.upload === meta.id && ACTIVE.has(j.status))) {
+    if (meta && !uploadBusy(meta.id)) {
       fs.rmSync(path.join(DOWNLOAD_DIR, meta.id), { recursive: true, force: true });
       uploads.delete(meta.id);
     }
@@ -1906,6 +2165,8 @@ async function handle(req, res) {
       if (to === 'compress') {
         compress = compressor.cleanOpts(body.compress);
         if (!compress.mb) return sendJson(res, 400, { error: 'Escolhe de quantos MB quer que fique.' });
+        // Converter e comprimir de uma vez.
+        if (body.compress?.format && !compressor.formats(meta.src).includes(compress.format)) return sendJson(res, 400, { error: 'Esse formato não dá pra comprimir junto.' });
       }
       return sendJson(res, 201, publicJob(createJob({
         mode: 'file', url: `arquivo:${meta.id}`, kind: to, quality: null, title, opts: { upload: meta.id, src: meta.src, name: meta.name, ...(compress ? { compress } : {}) }, platform: 'Arquivo', device, ip,
@@ -1915,7 +2176,7 @@ async function handle(req, res) {
     const url = normalizeUrl(body.url);
     if (!url) return sendJson(res, 400, { error: 'Esse site ainda não é suportado.' });
     if (isProfileUrl(url)) return sendJson(res, 400, { error: 'Link de perfil não tem vídeo pra converter.' });
-    const kind = ['mp4', 'mp3', 'wav', 'srt', 'gif'].includes(body.kind) ? body.kind : null;
+    const kind = ['mp4', 'mp3', 'wav', 'srt', 'gif', 'img'].includes(body.kind) ? body.kind : null;
     if (!kind) return sendJson(res, 400, { error: 'Formato inválido.' });
     if (disk(DOWNLOAD_DIR).freeBytes < MIN_FREE_BYTES) return sendJson(res, 507, { error: 'O servidor está sem espaço em disco agora.' });
     // O item vem da busca que o servidor fez: nunca baixa um link arbitrário mandado pelo navegador.
@@ -1928,7 +2189,7 @@ async function handle(req, res) {
     }
     const idx = Number.isInteger(body.item) ? body.item : 0;
     const item = info.items?.[idx];
-    if (!item || ['image', 'list', 'post'].includes(item.kind)) return sendJson(res, 400, { error: 'Esse item não dá pra converter.' });
+    if (!item || ['list', 'post'].includes(item.kind) || (item.kind === 'image') !== (kind === 'img')) return sendJson(res, 400, { error: 'Esse item não dá pra converter.' });
     if ((kind === 'mp4' || kind === 'gif') && item.kind === 'audio') return sendJson(res, 400, { error: 'Isso é só áudio.' });
     if (kind === 'gif' && item.search) return sendJson(res, 400, { error: 'Música não vira GIF.' });
     // Cortar trecho / recortar o quadro / GIF (lib/clip.js).
@@ -1939,7 +2200,19 @@ async function handle(req, res) {
       clip = c.clip;
       if (clip?.crop && (kind === 'mp3' || kind === 'wav')) clip.crop = null;
     }
-    if (kind === 'mp4' && !clip && !item.native && !item.hls) return sendJson(res, 400, { error: 'Esse vídeo já vem em MP4: é só baixar.' });
+    if (item.isLive && !item.ytLive) return sendJson(res, 400, { error: LIVE_ELSEWHERE });
+    // Foto, ou vídeo que já vem em MP4: só traz pro servidor, sem converter.
+    if (kind === 'img' || (kind === 'mp4' && !clip && !item.native && !item.hls)) {
+      const vs = item.variants?.length ? item.variants : [item];
+      let link = String((kind === 'mp4' && vs[Number(body.variant)] ? vs[Number(body.variant)] : vs[0]).url || item.url || '');
+      let u;
+      try {
+        if (link.startsWith('/api/')) link = new URL(link, 'http://x').searchParams.get('u') || '';
+        u = new URL(link);
+      } catch { /* link estranho */ }
+      if (!u || !mediaAllowed(u)) return sendJson(res, 400, { error: 'Não consegui baixar esse arquivo. Busca o link de novo.' });
+      return sendJson(res, 201, publicJob(createJob({ mode: 'media', url: u.href, kind, quality: null, title: String(body.title || info.title || 'arquivo'), platform: info.platform || '', device, ip })));
+    }
 
     // Legendas: só idiomas que a busca achou, e só em itens que o yt-dlp baixa.
     let subs = null;
@@ -1959,6 +2232,12 @@ async function handle(req, res) {
       quality = MP3_BITRATES.includes(String(body.quality)) ? String(body.quality) : '320';
     }
     const title = String(body.title || info.title || 'arquivo');
+    // Live do YouTube ainda rolando (lib/ytlive.js).
+    if (item.ytLive) {
+      if (kind === 'srt' || kind === 'gif' || clip) return sendJson(res, 400, { error: 'Com a live rolando dá pra baixar em MP4, MP3 ou WAV, sem cortar.' });
+      const last = Math.min(Math.max(parseInt(body.liveLast, 10) || 0, 0), ytlive.MAX_SEC);
+      return sendJson(res, 201, publicJob(createJob({ kind, quality, title, duration: 0, opts: { liveLast: last }, platform: info.platform || '', device, ip, mode: 'ytlive', url: item.entryUrl || url })));
+    }
     // Live da Twitch ainda rolando: baixa o que já foi gravado (lib/vod.js), sem o yt-dlp.
     if (item.growing) {
       if (kind === 'srt') return sendJson(res, 400, { error: 'Live em andamento não tem legenda.' });
@@ -1994,7 +2273,8 @@ async function handle(req, res) {
     const dir = path.join(DOWNLOAD_DIR, id);
     fs.mkdirSync(dir, { mode: 0o700 });
     const file = path.join(dir, 'in');
-    fs.copyFileSync(job.file, file);
+    // Mesmo arquivo com outro nome (na hora e sem ocupar o dobro); copia só se o disco não deixar.
+    try { fs.linkSync(job.file, file); } catch { fs.copyFileSync(job.file, file); }
     const name = cleanFileName(path.basename(job.file));
     let src;
     try {
@@ -2007,6 +2287,28 @@ async function handle(req, res) {
     fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta), { mode: 0o600 });
     uploads.set(id, meta);
     return sendJson(res, 201, uploadView(meta));
+  }
+
+  // Link temporário pra colar em outro app: quem tem o link abre, até o arquivo expirar.
+  const mk = pathname.match(/^\/api\/jobs\/([0-9a-f]{16})\/link$/);
+  if (mk && req.method === 'POST') {
+    const job = jobs.get(mk[1]);
+    if (!job || job.device !== device || job.status !== 'done' || !job.file || !fs.existsSync(job.file)) return sendJson(res, 404, { error: 'Esse arquivo já expirou.' });
+    if (!job.opts?.link) {
+      job.opts = { ...job.opts, link: crypto.randomBytes(18).toString('base64url') };
+      links.set(job.opts.link, job.id);
+      persist(job);
+    }
+    return sendJson(res, 200, { path: `/a/${job.opts.link}/${encodeURIComponent(path.basename(job.file))}`, expiresAt: expiryOf(job) });
+  }
+  const shared = pathname.match(/^\/a\/([\w-]{24})(?:\/|$)/);
+  if (shared && ['GET', 'HEAD'].includes(req.method)) {
+    const job = jobs.get(links.get(shared[1]));
+    if (!job || job.status !== 'done' || !job.file || !fs.existsSync(job.file)) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
+      return res.end('Esse link já expirou. Os arquivos do Convenus somem até 1 hora depois de prontos.');
+    }
+    return serveFile(req, res, job, { inline: true });
   }
 
   const m = pathname.match(/^\/api\/jobs\/([0-9a-f]{16})(\/file)?$/);
